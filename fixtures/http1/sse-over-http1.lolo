@@ -11,14 +11,18 @@ orbital SseOverHttp1 {
     id : string!
   }
 
-  trait Http1 = H1.traits.Http1 {
+  trait Http1Listener = H1.traits.Http1Listener {
     config {
       port: 47391
     }
+  }
+
+  trait Http1 = H1.traits.Http1 {
     listens {
-      Sse.RESPOND_HEAD -> RESPOND_HEAD
-      Sse.RESPOND_CHUNK -> RESPOND_CHUNK
-      Sse.RESPOND_END -> RESPOND_END
+      Http1Listener.CONN_OPEN -> CONN_OPEN per @payload.key
+      Sse.RESPOND_HEAD -> RESPOND_HEAD per (str/concat "conn-" @payload.requestId)
+      Sse.RESPOND_CHUNK -> RESPOND_CHUNK per (str/concat "conn-" @payload.requestId)
+      Sse.RESPOND_END -> RESPOND_END per (str/concat "conn-" @payload.requestId)
     }
   }
 
@@ -29,5 +33,5 @@ orbital SseOverHttp1 {
     }
   }
 
-  page "/sse" as SsePage -> Http1, Sse
+  page "/sse" as SsePage -> Http1Listener, Http1, Sse
 }

@@ -196,13 +196,23 @@ mod http1_listen_parity {
             let sink = Arc::new(KernelCompletionSink::new(kernel.clone(), answer, on_done));
             handles.completions.set_sink(sink.clone());
             let server = Server { port, kernel, sink, handles, events, errors };
-            server.fire("Http1", "LISTEN", json!({}));
+            server.fire("Http1Listener", "LISTEN", json!({}));
             server.wait("HTTP1_LISTENING", 0);
             server
         }
 
         fn fire(&self, on: &str, event: &str, payload: Json) {
-            let progress = self.kernel.start_dispatch(on, None, event, v(payload), None, None).unwrap_or_else(|e| panic!("{event}: {e:?}"));
+            self.fire_on(on, None, event, payload)
+        }
+
+        /// `fire` on one keyed row: a connection of std-http1 is the row `conn-<requestId>`.
+        fn fire_row(&self, on: &str, request_id: &Json, event: &str, payload: Json) {
+            let row = format!("conn-{}", request_id.as_f64().map(|n| (n as i64).to_string()).or_else(|| request_id.as_str().map(str::to_string)).unwrap_or_else(|| panic!("a request id: {request_id}")));
+            self.fire_on(on, Some(&row), event, payload)
+        }
+
+        fn fire_on(&self, on: &str, row: Option<&str>, event: &str, payload: Json) {
+            let progress = self.kernel.start_dispatch(on, row, event, v(payload), None, None).unwrap_or_else(|e| panic!("{event}: {e:?}"));
             let outcomes = self.sink.drive(progress).unwrap_or_else(|e| panic!("{event} drive: {e:?}"));
             self.events.lock().expect("events").extend(emits(&outcomes));
         }
@@ -220,7 +230,7 @@ mod http1_listen_parity {
 
         fn respond(&self, request: &Json, status: u16, headers: &[(&str, &str)], body: &str) {
             let headers: Vec<Json> = headers.iter().map(|(n, v)| json!({ "name": n, "value": v })).collect();
-            self.fire("Http1", "SEND_RESPONSE", json!({ "requestId": request["requestId"], "status": status, "headers": headers, "body": b64(body.as_bytes()) }));
+            self.fire_row("Http1", &request["requestId"], "SEND_RESPONSE", json!({ "requestId": request["requestId"], "status": status, "headers": headers, "body": b64(body.as_bytes()) }));
         }
 
         fn finish(self) {
@@ -361,13 +371,13 @@ mod http1_listen_parity {
         conn.write_all(b"GET /s HTTP/1.1\r\nHost: a\r\n\r\n").expect("write");
         let request = server.wait("REQUEST_RECEIVED", 0);
         let id = request["requestId"].clone();
-        server.fire("Http1", "RESPOND_HEAD", json!({ "requestId": id, "status": 200, "headers": [{ "name": "Content-Type", "value": "text/plain" }] }));
+        server.fire_row("Http1", &json!(id), "RESPOND_HEAD", json!({ "requestId": id, "status": 200, "headers": [{ "name": "Content-Type", "value": "text/plain" }] }));
         server.wait("STREAM_OPENED", 0);
-        server.fire("Http1", "RESPOND_CHUNK", json!({ "requestId": id, "body": b64(b"hello") }));
+        server.fire_row("Http1", &json!(id), "RESPOND_CHUNK", json!({ "requestId": id, "body": b64(b"hello") }));
         server.wait("CHUNK_SENT", 0);
-        server.fire("Http1", "RESPOND_CHUNK", json!({ "requestId": id, "body": b64(b"0123456789abcdefg") }));
+        server.fire_row("Http1", &json!(id), "RESPOND_CHUNK", json!({ "requestId": id, "body": b64(b"0123456789abcdefg") }));
         server.wait("CHUNK_SENT", 1);
-        server.fire("Http1", "RESPOND_END", json!({ "requestId": id }));
+        server.fire_row("Http1", &json!(id), "RESPOND_END", json!({ "requestId": id }));
         server.wait("RESPONDED", 0);
         assert_eq!(
             read_rest(&mut conn),
