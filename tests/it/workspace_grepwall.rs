@@ -372,7 +372,6 @@ const EXEC_RULES_PENDING: &[&str] = &[
     "EXEC-METAL-2",    // P-021 on `metal`: each rule gains its kernel test as its family lands
     "EXEC-METAL-3",
     "EXEC-METAL-4",
-    "EXEC-METAL-5",
     "EXEC-METAL-6",
 ];
 

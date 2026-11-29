@@ -14,3 +14,4 @@ mod template_tsconfig;
 mod trait_field_storage_codegen;
 mod type_mapping_classification;
 mod workspace_grepwall;
+mod supervisor_host_effects;
