@@ -181,8 +181,8 @@ impl Opener {
                 "name": "Opener",
                 "entity": { "name": "Box", "persistence": "runtime", "fields": [
                     { "name": "id", "type": "string" }, { "name": "guest", "type": "string" },
-                    { "name": "answer", "type": "object", "nullable": true }, { "name": "failed", "type": "object", "nullable": true },
-                    { "name": "ticks", "type": "array", "default": [] }] },
+                    { "name": "answer", "type": "node", "nullable": true }, { "name": "failed", "type": "node", "nullable": true },
+                    { "name": "ticks", "type": "array", "items": { "type": "node" }, "default": [] }] },
                 "traits": [{
                     "name": "Opener", "linkedEntity": "Box",
                     "stateMachine": {
