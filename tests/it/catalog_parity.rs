@@ -1125,6 +1125,8 @@ fn self_dispatch_guest() -> Json {
             "traits": [
                 { "name": "A", "linkedEntity": "Cell", "stateMachine": { "states": [{ "name": "idle", "isInitial": true }], "transitions": [
                     { "from": "idle", "to": "idle", "event": "INIT", "effects": [
+                        ["program/dispatch", "O..$MOUNT", {}, { "orbital": "O", "event": "$MOUNT", "mount": [], "clientId": "seed-x", "wire": true }, { "key": "m", "emit": { "success": "MOUNTED", "failure": "FAIL" } }]] },
+                    { "from": "idle", "to": "idle", "event": "MOUNTED", "effects": [
                         ["program/dispatch", "O.B.PING", {}, { "orbital": "O", "targetTrait": "B", "event": "PING", "clientId": "seed-x", "wire": true }, { "key": "k", "emit": { "success": "DONE", "failure": "FAIL" } }]] },
                     { "from": "idle", "to": "idle", "event": "DONE", "effects": [["set", "@entity.settled", "done"]] },
                     { "from": "idle", "to": "idle", "event": "FAIL", "effects": [["set", "@entity.settled", ["str/concat", "fail ", ["json/stringify", "@payload"]]]] }

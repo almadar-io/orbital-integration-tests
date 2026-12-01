@@ -161,6 +161,10 @@ fn request(stream: &mut TcpStream, method: &str, path: &str, bearer: Option<&str
 }
 
 fn who(port: u16, client: &str, bearer: Option<&str>) -> String {
+    let mut mounting = TcpStream::connect(("127.0.0.1", port)).expect("a connection");
+    let mount = json!({ "event": "$MOUNT", "clientId": client, "mount": [], "payload": {} }).to_string();
+    let (code, answer) = request(&mut mounting, "POST", "/api/orbitals/Whoami/events", bearer, &mount);
+    assert_eq!(code, 200, "the mount that sets the session up: {answer}");
     let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("a connection");
     let body = json!({ "event": "WHO_AM_I", "targetTrait": "Asker", "clientId": client, "payload": {} }).to_string();
     let (code, answer) = request(&mut stream, "POST", "/api/orbitals/Whoami/events", bearer, &body);
