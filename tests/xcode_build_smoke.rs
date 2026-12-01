@@ -1,8 +1,7 @@
 //! E1 native build smoke: compile the notes fixture through `--shell ios`
 //! and build the generated Xcode project for real with `orb-build.sh`.
 //!
-//! Mirrors orbital-shell-python/tests/codegen_py_compile.rs's skip-if-absent
-//! shape. Opt-in behind `ORBITAL_NATIVE_SMOKE=1` (shells out to xcodegen +
+//! Opt-in behind `ORBITAL_NATIVE_SMOKE=1` (shells out to xcodegen +
 //! xcodebuild, minutes not seconds) and skips gracefully — never fails —
 //! when the flag is unset, the toolchain is missing, or the prebuilt
 //! `orbital-ffi` simulator staticlib (`make ios-lib`) isn't there.

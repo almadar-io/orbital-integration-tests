@@ -2,8 +2,7 @@
 //! and typecheck the generated Gradle project for real with
 //! `./gradlew assembleDebug`.
 //!
-//! Mirrors orbital-shell-python/tests/codegen_py_compile.rs's skip-if-absent
-//! shape. Opt-in behind `ORBITAL_NATIVE_SMOKE=1` (shells out to Gradle,
+//! Opt-in behind `ORBITAL_NATIVE_SMOKE=1` (shells out to Gradle,
 //! minutes not seconds) and skips gracefully — never fails — when the flag
 //! is unset, the Android SDK isn't configured, or the prebuilt
 //! `orbital-ffi` `.so` (`make android-lib`) isn't there. This test
