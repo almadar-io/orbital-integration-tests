@@ -193,8 +193,8 @@ impl Opener {
                             { "from": "idle", "to": "idle", "event": "OPEN", "effects": [
                                 ["program/open", "@payload.program", { "route": "@payload.route", "declared": true, "integrations": "@payload.integrations" }, { "emit": { "success": "OPENED", "failure": "FAILED" } }]] },
                             { "from": "idle", "to": "idle", "event": "OPENED", "effects": [
-                                ["set", "@entity.guest", "@payload.result.guest"],
-                                ["set", "@entity.answer", "@payload.result"],
+                                ["set", "@entity.guest", "@payload.value.guest"],
+                                ["set", "@entity.answer", "@payload.value"],
                                 ["set", "@entity.failed", null]] },
                             { "from": "idle", "to": "idle", "event": "CALL", "effects": [
                                 ["program/dispatch", "@payload.address", "@payload.payload", { "guest": "@entity.guest", "emit": emit["emit"] }]] },
@@ -209,7 +209,7 @@ impl Opener {
                             { "from": "idle", "to": "idle", "event": "CLOSE", "effects": [
                                 ["program/close", "@entity.guest", emit]] },
                             { "from": "idle", "to": "idle", "event": "ANSWERED", "effects": [
-                                ["set", "@entity.answer", "@payload.result"],
+                                ["set", "@entity.answer", "@payload.value"],
                                 ["set", "@entity.failed", null]] },
                             { "from": "idle", "to": "idle", "event": "FAILED", "effects": [
                                 ["set", "@entity.failed", "@payload"],

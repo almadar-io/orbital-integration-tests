@@ -602,7 +602,7 @@ mod http1_listen_parity {
     #[test]
     fn std_http_server_opens_the_event_stream_on_a_ticket() {
         let (server, _held) = http_server();
-        server.fire("StreamTicketer", "MINT_TICKET", json!({ "clientId": "tab-1", "requestId": 0 }));
+        server.fire_on("StreamTicketer", Some("mint-0"), "MINT_TICKET", json!({ "clientId": "tab-1", "requestId": 0 }));
         let ticket = server.wait("TICKET_MINTED", 0)["ticket"].as_str().expect("ticket").to_string();
 
         let mut conn = connect(server.port);

@@ -27,27 +27,13 @@ orbital BoundaryOrbital {
     listens {
       CALLED -> inbound "cli-boundary" answers FINISHED { headers : Map string string  rawBody : string }
       ANSWERED {
-        kind : string!
-        size : number!
-        mode : number!
-        uid : number!
-        gid : number!
-        atime : number!
-        mtime : number!
-        ctime : number!
+        value : { kind : string!  size : number!  mode : number!  uid : number!  gid : number!  atime : number!  mtime : number!  ctime : number! }!
       }
       FAILED { error : string!  kind : string! }
     }
     emits {
       ANSWERED -> internal {
-        kind : string!
-        size : number!
-        mode : number!
-        uid : number!
-        gid : number!
-        atime : number!
-        mtime : number!
-        ctime : number!
+        value : { kind : string!  size : number!  mode : number!  uid : number!  gid : number!  atime : number!  mtime : number!  ctime : number! }!
       }
       FAILED -> internal { error : string!  kind : string! }
       NEXT -> internal {}
