@@ -57,9 +57,7 @@
           {
             "process": "program",
             "message": "dispatch",
-            "trait": "Beat",
-            "event": "INIT",
-            "units": 1
+            "route": "boot"
           }
         ]
       }
@@ -104,9 +102,7 @@
           {
             "process": "session:v1",
             "message": "dispatch",
-            "trait": "Count",
-            "event": "INIT",
-            "units": 1
+            "route": "/"
           }
         ]
       }
@@ -151,9 +147,7 @@
           {
             "process": "session:v2",
             "message": "dispatch",
-            "trait": "Count",
-            "event": "INIT",
-            "units": 1
+            "route": "/"
           }
         ]
       }
@@ -207,8 +201,7 @@
             "process": "session:v1",
             "message": "dispatch",
             "trait": "Count",
-            "event": "BUMP",
-            "units": 1
+            "event": "BUMP"
           }
         ]
       }
@@ -262,8 +255,7 @@
             "process": "session:v1",
             "message": "dispatch",
             "trait": "Count",
-            "event": "BUMP",
-            "units": 1
+            "event": "BUMP"
           }
         ]
       }
@@ -317,8 +309,7 @@
             "process": "session:v2",
             "message": "dispatch",
             "trait": "Count",
-            "event": "BUMP",
-            "units": 1
+            "event": "BUMP"
           }
         ]
       }
@@ -361,8 +352,7 @@
             "process": "program",
             "message": "dispatch",
             "trait": "Beat",
-            "event": "PING",
-            "units": 1
+            "event": "PING"
           }
         ]
       }
@@ -397,8 +387,7 @@
             "process": "program",
             "message": "due-tick",
             "trait": "Beat",
-            "tick": "beat",
-            "units": 1
+            "tick": "beat"
           }
         ]
       }
@@ -417,7 +406,7 @@
           {
             "process": "session:v1",
             "message": "end-session",
-            "units": 0
+            "key": "v1"
           }
         ]
       }
@@ -492,8 +481,7 @@
             "process": "session:v2",
             "message": "dispatch",
             "trait": "Count",
-            "event": "BUMP",
-            "units": 1
+            "event": "BUMP"
           }
         ]
       }

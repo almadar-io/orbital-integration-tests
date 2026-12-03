@@ -2,90 +2,333 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "host-twin.schema.json",
   "title": "Host twin scenario",
-  "description": "One scripted scenario that every host replays with the same recorded outcomes (P-058 step 11 W19). A host's runner boots the program through its own public entry (shell-rust serve, the node host, the web client over wasm, the ffi C API that the Android and iOS bridges wrap, shell-os, the orb cli), on a memory store, with the scenario's clock, and plays the steps in order. Each step's expect is compared exactly, key by key, the way orb goldens compares a step: outcomes and emits in order, states and refusals exact. A host that differs from the expected outcome has a defect (CLAUDE.md rule 8): the twin is red on that host until the host is fixed, never the scenario bent to it. The schedule a host records under a one-slot picking schedule that runs free (kernel/schedule.rs) is the canonical schedule (EXEC-CONC-2), so it is equal on every host, and the .lolo kernel replays it (G-CROSS-981, see $defs.recordedEntry).",
+  "description": "One scripted scenario that every host replays with the same recorded outcomes (P-058 step 11 W19). A host's runner boots the program through its own public entry (shell-rust serve, the node host, the web client over wasm, the ffi C API that the Android and iOS bridges wrap, shell-os, the orb cli), on a memory store, with the scenario's clock, and plays the steps in order. Each step's expect is compared exactly, key by key, the way orb goldens compares a step: outcomes and emits in order, states and refusals exact. A host that differs from the expected outcome has a defect (CLAUDE.md rule 8): the twin is red on that host until the host is fixed, never the scenario bent to it. The schedule a host records under a one-slot picking schedule that runs free from the start (kernel/schedule.rs, Schedule::recorded) is the canonical schedule (EXEC-CONC-2); a runner never stops at a pick, because until P-058 W6 deletes the spare threads a stopped pick's thread is replaced by a spare and two picks let go together run at once, so it is equal on every host, and the .lolo kernel replays it (G-CROSS-981, see $defs.recordedEntry).",
   "type": "object",
-  "required": ["id", "program", "rules", "hosts", "clock", "steps"],
+  "required": [
+    "id",
+    "program",
+    "rules",
+    "hosts",
+    "clock",
+    "steps"
+  ],
   "additionalProperties": false,
   "properties": {
-    "$schema": { "type": "string" },
-    "id": { "type": "string", "description": "The scenario's name; a runner's test names each step <id>/<step index>/<host>." },
-    "program": { "type": "string", "description": "The .lolo program, relative to this file. It validates 0/0 with orb." },
-    "description": { "type": "string" },
-    "rules": { "type": "array", "items": { "type": "string", "pattern": "^EXEC-[A-Z]+-[0-9]+[a-z]?$" }, "description": "The EXEC rules the scenario pins; each step names the ones it checks." },
-    "hosts": { "type": "array", "items": { "$ref": "#/$defs/host" }, "description": "Every host the scenario must pass on. A host left out is a gap, not a choice." },
+    "$schema": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string",
+      "description": "The scenario's name; a runner's test names each step <id>/<step index>/<host>."
+    },
+    "program": {
+      "type": "string",
+      "description": "The .lolo program, relative to this file. It validates 0/0 with orb."
+    },
+    "description": {
+      "type": "string"
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^EXEC-[A-Z]+-[0-9]+[a-z]?$"
+      },
+      "description": "The EXEC rules the scenario pins; each step names the ones it checks."
+    },
+    "hosts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/host"
+      },
+      "description": "Every host the scenario must pass on. A host left out is a gap, not a choice."
+    },
     "clock": {
       "type": "object",
-      "required": ["start"],
-      "additionalProperties": false,
-      "properties": { "start": { "type": "integer", "description": "The instant, in ms since the epoch, the program is registered at. A host reads time only from the scenario: a wake step names its instant, and the host posts that wake (EmbeddedServer::wake(now) on the port, due_ticks_at(now) on a threaded host). No step waits on wall time." } }
-    },
-    "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } }
-  },
-  "$defs": {
-    "host": { "enum": ["rust", "node", "web", "wasm", "ffi", "android", "ios", "os", "cli"] },
-    "step": {
-      "type": "object",
-      "required": ["do", "rules", "expect"],
+      "required": [
+        "start"
+      ],
       "additionalProperties": false,
       "properties": {
-        "do": { "enum": ["boot", "mount", "dispatch", "wake", "endSession", "complete"], "description": "boot: register the program, which runs the boot pages' seeds on Program. mount: a viewer's route mount (post_route_mount). dispatch: a host dispatch (post_dispatch) to a viewer's Session, or with no viewer to Program. wake: post a wake at `at`. endSession: drop the viewer's live stream (program/live), so the kernel ends the quiet session (EXEC-DIST-9). complete: answer a keyed ask the host was asked, with outcome and payload." },
-        "rules": { "type": "array", "items": { "type": "string" } },
-        "viewer": { "type": "string", "description": "The viewer id; absent on a dispatch means the program's own dispatch (PostTo::Program)." },
-        "route": { "type": "string" },
-        "trait": { "type": "string" },
-        "event": { "type": "string" },
-        "payload": { "type": "object" },
-        "at": { "type": "integer", "description": "For wake: the instant, in ms since the epoch." },
-        "key": { "type": "string", "description": "For complete: the ask's key." },
-        "outcome": { "enum": ["success", "failure"] },
-        "expect": { "$ref": "#/$defs/expect" }
+        "start": {
+          "type": "integer",
+          "description": "The instant, in ms since the epoch, the program is registered at. A host reads time only from the scenario: a wake step names its instant, and the host posts that wake (EmbeddedServer::wake(now) on the port, due_ticks_at(now) on a threaded host). No step waits on wall time."
+        }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/step"
+      }
+    }
+  },
+  "$defs": {
+    "host": {
+      "enum": [
+        "rust",
+        "node",
+        "web",
+        "wasm",
+        "ffi",
+        "android",
+        "ios",
+        "os",
+        "cli"
+      ]
+    },
+    "step": {
+      "type": "object",
+      "required": [
+        "do",
+        "rules",
+        "expect"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "do": {
+          "enum": [
+            "boot",
+            "mount",
+            "dispatch",
+            "wake",
+            "endSession",
+            "complete"
+          ],
+          "description": "boot: register the program, which runs the boot pages' seeds on Program. mount: a viewer's route mount (post_route_mount). dispatch: a host dispatch (post_dispatch) to a viewer's Session, or with no viewer to Program. wake: post a wake at `at`. endSession: drop the viewer's live stream (program/live), so the kernel ends the quiet session (EXEC-DIST-9). complete: answer a keyed ask the host was asked, with outcome and payload."
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "viewer": {
+          "type": "string",
+          "description": "The viewer id; absent on a dispatch means the program's own dispatch (PostTo::Program)."
+        },
+        "route": {
+          "type": "string"
+        },
+        "trait": {
+          "type": "string"
+        },
+        "event": {
+          "type": "string"
+        },
+        "payload": {
+          "type": "object"
+        },
+        "at": {
+          "type": "integer",
+          "description": "For wake: the instant, in ms since the epoch."
+        },
+        "key": {
+          "type": "string",
+          "description": "For complete: the ask's key."
+        },
+        "outcome": {
+          "enum": [
+            "success",
+            "failure"
+          ]
+        },
+        "expect": {
+          "$ref": "#/$defs/expect"
+        }
       }
     },
     "expect": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "outcomes": { "type": "array", "items": { "$ref": "#/$defs/outcome" }, "description": "Every step the request ran, in order, as a native guest dispatch reports them (EXEC-QUEUE)." },
-        "emitted": { "type": "array", "items": { "type": "object", "required": ["event", "payload"], "additionalProperties": false, "properties": { "event": { "type": "string" }, "payload": { "type": "object" } } } },
-        "rendered": { "type": "array", "items": { "type": "object", "required": ["slot", "trait", "content"], "properties": { "slot": { "type": "string" }, "trait": { "type": "string" }, "content": { "type": "object" } } } },
-        "states": { "type": "object", "additionalProperties": { "type": "string" }, "description": "The state of each trait instance the step's process holds after the step, keyed by trait." },
-        "refusal": { "$ref": "#/$defs/refusal" },
-        "nextWakeAt": { "type": ["integer", "null"], "description": "The instant the kernel names as its next wake after the step (next_wake_in_ms added to the step's instant); null while nothing can fall due." },
-        "schedule": { "type": "array", "items": { "$ref": "#/$defs/recordedEntry" }, "description": "The messages the step started, in the order the kernel started them, as recorded under a one-slot picking schedule that runs free." }
+        "outcomes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/outcome"
+          },
+          "description": "Every step the request ran, in order, as a native guest dispatch reports them (EXEC-QUEUE)."
+        },
+        "emitted": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "event",
+              "payload"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "event": {
+                "type": "string"
+              },
+              "payload": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "rendered": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "slot",
+              "trait",
+              "content"
+            ],
+            "properties": {
+              "slot": {
+                "type": "string"
+              },
+              "trait": {
+                "type": "string"
+              },
+              "content": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "states": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The state of each trait instance the step's process holds after the step, keyed by trait."
+        },
+        "refusal": {
+          "$ref": "#/$defs/refusal"
+        },
+        "nextWakeAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "The instant the kernel names as its next wake after the step (next_wake_in_ms added to the step's instant); null while nothing can fall due."
+        },
+        "schedule": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/recordedEntry"
+          },
+          "description": "The messages the step started, in the order the kernel started them, as recorded under a one-slot picking schedule that runs free from the start. Each expected entry is compared on the fields it lists, so an expectation leaves out units, which count the kernel's own unit boundaries and are not a host fact."
+        }
       }
     },
     "outcome": {
       "type": "object",
-      "required": ["trait", "event", "from", "to", "fired", "owner"],
+      "required": [
+        "trait",
+        "event",
+        "from",
+        "to",
+        "fired",
+        "owner"
+      ],
       "additionalProperties": false,
       "properties": {
-        "trait": { "type": "string" }, "event": { "type": "string" }, "from": { "type": "string" }, "to": { "type": "string" },
-        "fired": { "type": "boolean" },
-        "owner": { "enum": ["session", "shared", "row"], "description": "The trait's owner class (EXEC-CONC-10)." },
-        "crossing": { "type": "boolean" }
+        "trait": {
+          "type": "string"
+        },
+        "event": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "fired": {
+          "type": "boolean"
+        },
+        "owner": {
+          "enum": [
+            "session",
+            "shared",
+            "row"
+          ],
+          "description": "The trait's owner class (EXEC-CONC-10)."
+        },
+        "crossing": {
+          "type": "boolean"
+        }
       }
     },
     "refusal": {
       "type": "object",
-      "required": ["code", "status"],
+      "required": [
+        "code",
+        "status"
+      ],
       "additionalProperties": false,
       "description": "A refused request, as the one table answers it (Refusal and SessionRefusal, EXEC-CALL-1): every host answers the same code and status.",
-      "properties": { "code": { "type": "string" }, "status": { "type": "integer" } }
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "status": {
+          "type": "integer"
+        }
+      }
     },
     "recordedEntry": {
       "type": "object",
-      "required": ["process", "message"],
+      "required": [
+        "process",
+        "message"
+      ],
       "additionalProperties": false,
-      "description": "The recorded-schedule replay format (G-CROSS-981): one entry per message a process started, in the order the kernel started them. The native kernel records it under a schedule it follows (kernel/schedule.rs) from the message itself (OwnerMessage, the same source as its point string), and the .lolo kernel replays it through KERNEL_SCHEDULE { points }. Mapping to the .lolo kernel's KPoint, in order: dispatch and deliver -> { owner: process, kind: deliver, trait, event, unit: true when parked or units > 1 } followed by units - 1 points { owner, kind: unit } (the last of them leaves the run open when parked); completion -> { owner, kind: completion, key }, expanded by units the same way; continue -> { owner, kind: rest } when it ran its rest to the end, else units points { owner, kind: unit }; end-session -> KERNEL_SESSION_END { session } between runs; due-tick and tick -> KERNEL_TICK { ticks: [{ trait, tick, rows }] }. Not yet replayable on the .lolo kernel (it names them in its not-yet-carried list): call, pass and frame entries (calls between processes and Frame processes), and guest-tick-pass.",
+      "description": "The recorded-schedule replay format (G-CROSS-981): one entry per message a process started, in the order the kernel started them, as RecordedEntry (orbital_core_runtime::kernel::schedule) serializes it; the message's schedule point string is spelled from the same entry. The .lolo kernel replays the order of messages, each run to its end, through KERNEL_SCHEDULE { points }: dispatch with trait and event, and deliver -> { owner: process, kind: deliver, trait, event }; dispatch with route and event $MOUNT (a mount's announce, recorded only when the route has $MOUNT listeners) -> nothing on its own, since the .lolo kernel's mount runs the announce before the seeds; dispatch with route and no event (a mount's seeds) -> KERNEL_MOUNT { route, session } in its place; completion -> { owner, kind: completion, key }; continue -> nothing, since its message already ran to its end at its start; end-session -> KERNEL_SESSION_END { session: key } between runs; due-tick and tick -> KERNEL_TICK { ticks: [{ trait, tick, rows }] }. units and parked are not replayed: native units are the kernel's unit boundaries, which are not the .lolo kernel's delivery steps (one transition can be several native units), and the .lolo kernel's guest answers asks in place, so it never parks where the native turn did. So the replay compares each process's states, outcomes and emits, and the order of messages across processes, but not where another process's message ran inside a parked turn; while a turn is parked its process admits only calls and its rest (EXEC-CONC-13), and calls are not carried here, so no message the replay runs could have reached it. A dispatch that names neither trait and event nor route (a guest's page mount with no route) is not replayable and fails the replay naming the entry; a scenario names a route for every mount. Not yet replayable on the .lolo kernel (it names them in its not-yet-carried list): call, pass and frame entries (calls between processes and Frame processes), and guest-tick-pass.",
       "properties": {
-        "process": { "type": "string", "pattern": "^(program|session:.+|frame:.+|[^#:]+#.+)$", "description": "The process, spelled as the .lolo kernel spells an owner: program, session:<viewer>, <trait>#<row> (a [shared] entity's row: <entity>#<row>), frame:<key>." },
-        "message": { "enum": ["dispatch", "deliver", "completion", "call", "tick", "due-tick", "continue", "end-session", "guest-tick-pass", "pass"], "description": "The OwnerMessage kind, spelled as OwnerMessage::point spells it." },
-        "trait": { "type": "string" },
-        "event": { "type": "string" },
-        "tick": { "type": "string" },
-        "key": { "type": "string", "description": "A completion's key; a continue's `what`." },
-        "units": { "type": "integer", "minimum": 0, "description": "The units the turn ran before it ended, yielded (64, EXEC-CONC-9) or parked." },
-        "parked": { "type": "boolean", "description": "The turn ended parked on a reply (EXEC-CONC-9a), so its rest is a later continue entry of the same process." }
+        "process": {
+          "type": "string",
+          "pattern": "^(program|session:.+|frame:.+|[^#:]+#.+)$",
+          "description": "The process, spelled as the .lolo kernel spells an owner: program, session:<viewer>, <trait>#<row> (a [shared] entity's row: <entity>#<row>), frame:<key>."
+        },
+        "message": {
+          "enum": [
+            "dispatch",
+            "deliver",
+            "completion",
+            "call",
+            "tick",
+            "due-tick",
+            "continue",
+            "end-session",
+            "guest-tick-pass",
+            "pass"
+          ],
+          "description": "The OwnerMessage kind, spelled as OwnerMessage::point spells it."
+        },
+        "trait": {
+          "type": "string"
+        },
+        "event": {
+          "type": "string"
+        },
+        "tick": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string",
+          "description": "A completion's key; a continue's `what`; an end-session's session; a guest-tick-pass's guest handle; a pass's store ask key."
+        },
+        "units": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The kernel unit boundaries the turn ran before it ended, yielded (64, EXEC-CONC-9) or parked. Information for a reader of the recording; the replay does not use it."
+        },
+        "parked": {
+          "type": "boolean",
+          "description": "The turn ended parked on a reply (EXEC-CONC-9a), so its rest is a later continue entry of the same process. Information for a reader of the recording; the replay does not use it."
+        },
+        "route": {
+          "type": "string",
+          "description": "The route a mount's dispatch opens (ViewerDispatch::routing, set by post_route_mount). A mount whose route has $MOUNT listeners records two dispatches with this route: its announce, with event $MOUNT, then its seeds; a mount with none records the seeds only."
+        }
       }
     }
   }
