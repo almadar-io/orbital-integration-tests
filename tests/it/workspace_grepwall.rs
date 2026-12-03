@@ -341,7 +341,7 @@ const EXEC_RULES_PROVEN_ELSEWHERE: &[(&str, &str)] = &[
     ),
     (
         "EXEC-CONC-8",
-        "host twin: the JS host's lane differs (defect list)",
+        "host twin: pinned by the host twin suite (fixtures/host-twins, P-058 W19), not an orbital-core test",
     ),
     (
         "EXEC-QUEUE-4",
