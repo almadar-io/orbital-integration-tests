@@ -132,8 +132,7 @@ mod supervisor_host_effects {
                 let (handles, grants) = (handles.clone(), grants.clone());
                 Arc::new(move |request: &IoRequest| match request {
                     IoRequest::Os { .. } => {
-                        let on_event = |_: Option<&CallSite>, _: Value| {};
-                        answer_os(Some(&OsHost { grants: &grants, handles: &handles, on_event: &on_event, secrets: None }), request)
+                        answer_os(Some(&OsHost { grants: &grants, handles: &handles, secrets: None }), request)
                     }
                     other => BlockingHost { source: store.as_ref(), service: None, substrate: None }.answer(other),
                 })

@@ -167,8 +167,7 @@ mod http1_listen_parity {
                 let (handles, grants, kernel) = (handles.clone(), grants.clone(), kernel.clone());
                 Arc::new(move |request: &IoRequest| match request {
                     IoRequest::Os { .. } => {
-                        let on_event = |_: Option<&CallSite>, _: Value| {};
-                        answer_os(Some(&OsHost { grants: &grants, handles: &handles, on_event: &on_event, secrets: None }), request)
+                        answer_os(Some(&OsHost { grants: &grants, handles: &handles, secrets: None }), request)
                     }
                     IoRequest::Substrate { op, key: Some(key), site: Some(site), .. } if op == "program/live" => {
                         orbital_core::runtime::os_host::completion::Completions::open_substrate_stream(&handles.completions, key, site, || orbital_core::runtime::os_host::completion::StreamPoll::Idle)
