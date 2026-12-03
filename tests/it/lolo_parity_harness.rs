@@ -173,7 +173,7 @@ mod http1_listen_parity {
                     IoRequest::Substrate { op, key: Some(key), site: Some(site), .. } if op == "program/live" => {
                         orbital_core::runtime::os_host::completion::Completions::open_substrate_stream(&handles.completions, key, site, || orbital_core::runtime::os_host::completion::StreamPoll::Idle)
                     }
-                    IoRequest::Substrate { op, args, key: Some(key), site: Some(site) } if op == "program/dispatch" => {
+                    IoRequest::Substrate { op, args, key: Some(key), site: Some(site), .. } if op == "program/dispatch" => {
                         let (kernel, store) = (kernel.clone(), store.clone());
                         let work = {
                             let args = args.clone();
