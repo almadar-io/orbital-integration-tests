@@ -6,6 +6,7 @@ mod lolo_parity_harness;
 mod native_device_scripts;
 mod native_snapshot_baselines;
 mod nominalize_ts_diff;
+mod presence_typing;
 mod recursive_named_struct_codegen;
 mod served_sign_in;
 mod shell_program_parity;
