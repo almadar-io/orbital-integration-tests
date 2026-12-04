@@ -74,7 +74,7 @@ fn go(api: &RuntimeKernel, store: &Arc<dyn EntitySource>, router: &Router) {
 }
 
 fn state_of(web: &RuntimeKernel) -> String {
-    web.host_turn(None).snapshot_trait("Receiver", None).state
+    web.program_turn().snapshot_trait("Receiver", None).state
 }
 
 #[test]
