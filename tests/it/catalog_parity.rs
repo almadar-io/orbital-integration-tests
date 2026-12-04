@@ -228,8 +228,8 @@ impl Opener {
     /// Dispatches `event` on the opener and reads back what the guest answered: `Ok(answer)` or `Err(refusal)`.
     fn run(&self, event: &str, payload: Json) -> Result<Json, String> {
         // Each call reads only what this event answered, never an earlier call's answer or refusal.
-        self.host.dispatch("Opener", RUN_ENTITY, "RESET", orbital_core::Value::Null).map_err(|e| format!("opener RESET: {e}"))?;
-        self.host.dispatch("Opener", RUN_ENTITY, event, value_of(payload)?).map_err(|e| format!("opener {event}: {e}"))?;
+        self.host.dispatch(None, "Opener", RUN_ENTITY, "RESET", orbital_core::Value::Null).map_err(|e| format!("opener RESET: {e}"))?;
+        self.host.dispatch(None, "Opener", RUN_ENTITY, event, value_of(payload)?).map_err(|e| format!("opener {event}: {e}"))?;
         let mut entity = orbital_core::json_value::value_to_json(&self.host.kernel().program_turn().snapshot_trait("Opener", Some(RUN_ENTITY)).entity);
         let mut take = |key: &str| entity.get_mut(key).map(Json::take).filter(|v| !v.is_null());
         if let Some(refusal) = take("failed") {
@@ -257,7 +257,7 @@ fn served_open(schema: &OrbitalSchema, source: &Path, route: &str) -> Result<Ser
     }
     let seed_trait = seeds.first().map(|s| s.r#trait.clone()).unwrap_or_default();
     let payload = host.kernel().route_mount_payload(route);
-    let outcomes = host.dispatch_mount(circuit.route.as_deref(), &seeds, RUN_ENTITY, payload).map_err(|e| e.to_string())?;
+    let outcomes = host.dispatch_mount(None, circuit.route.as_deref(), &seeds, RUN_ENTITY, payload).map_err(|e| e.to_string())?;
     Ok(Served {
         capture: served_capture(&outcomes, &seed_trait, "INIT"),
         traits: circuit.traits,
@@ -293,7 +293,7 @@ fn unwritten_seed(served: &Served, program: &Json) -> Vec<(String, usize, usize)
 }
 
 fn served_event(served: &Served, trait_name: &str, event: &str) -> Result<Capture, String> {
-    let outcomes = served.host.dispatch(trait_name, RUN_ENTITY, event, orbital_core::Value::Null).map_err(|e| e.to_string())?;
+    let outcomes = served.host.dispatch(None, trait_name, RUN_ENTITY, event, orbital_core::Value::Null).map_err(|e| e.to_string())?;
     Ok(served_capture(&outcomes, trait_name, event))
 }
 
@@ -845,7 +845,7 @@ fn launchpad_behavior_deep_link_mount() {
     let schema = resolve(&workspace_root().join(LAUNCHPAD)).unwrap();
     let host = boot(schema, &workspace_root().join(LAUNCHPAD), Arc::new(DriverAdapter::memory()), &BootEnv::new(), false, HostConfig::default()).unwrap();
     let leg_payload = value_of(leg["leg"]["payload"].clone()).unwrap();
-    let outcomes = host.dispatch_mount(Some(route), &seeds, RUN_ENTITY, leg_payload).unwrap();
+    let outcomes = host.dispatch_mount(None, Some(route), &seeds, RUN_ENTITY, leg_payload).unwrap();
     let moved: Vec<String> = outcomes.iter().map(|(t, r)| format!("{t}.{}{}", r.event.as_deref().unwrap_or("?"), if r.executed { "" } else { "(x)" })).collect();
     eprintln!("served moves: {moved:?}");
     for (t, r) in &outcomes {
