@@ -1,0 +1,63 @@
+app host-twin-process-model [
+  version: "1.0.0",
+  description: "Host twin scenario program (P-058 W19): one viewer trait each session owns, one boot trait the Program owns with a tick, so every host shows the same processes, the same routing and the same refusals."
+]
+
+orbital TwinOrbital {
+  entity Tally [runtime] {
+    id : string!
+    n : number = 0
+  }
+
+  entity Pulse [runtime] {
+    id : string!
+    beats : number = 0
+    pings : number = 0
+  }
+
+  trait Count -> Tally {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (render-ui main { type: "stat-display", label: "Count", value: @entity.n })
+      BUMP -> idle
+        (set @entity.n (+ @entity.n 1))
+        (emit BUMPED { n: @entity.n })
+        (render-ui main { type: "stat-display", label: "Count", value: @entity.n })
+    }
+
+    emits {
+      BUMPED -> external {
+        n : number!
+      }
+        @description "A viewer's count went up by one."
+    }
+  }
+
+  trait Beat -> Pulse {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      PING -> idle
+        (set @entity.pings (+ @entity.pings 1))
+        (emit PINGED { pings: @entity.pings })
+    }
+
+    emits {
+      PINGED -> external {
+        pings : number!
+      }
+        @description "The program's pulse answered a ping."
+    }
+
+    ticks {
+      beat every 1s [background]
+        (set @entity.beats (+ @entity.beats 1))
+    }
+  }
+
+  page "/" as CountPage -> Count
+  page boot as TwinOrbitalStart -> Beat
+}

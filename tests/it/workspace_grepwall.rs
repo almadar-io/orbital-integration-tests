@@ -341,7 +341,7 @@ const EXEC_RULES_PROVEN_ELSEWHERE: &[(&str, &str)] = &[
     ),
     (
         "EXEC-CONC-8",
-        "host twin: the JS host's lane differs (defect list)",
+        "host twin: pinned by the host twin suite (fixtures/host-twins, P-058 W19), not an orbital-core test",
     ),
     (
         "EXEC-QUEUE-4",
@@ -382,7 +382,8 @@ fn exec_rule_ids() -> Vec<String> {
     let text = fs::read_to_string(&spec).unwrap_or_else(|e| panic!("read {}: {e}", spec.display()));
     text.lines()
         .filter_map(|line| line.strip_prefix("**EXEC-"))
-        .filter_map(|rest| rest.split_once(" - ").map(|(id, _)| format!("EXEC-{id}")))
+        .filter(|rest| rest.contains(" - "))
+        .map(|rest| format!("EXEC-{}", rest.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-')).next().unwrap_or_default()))
         .collect()
 }
 

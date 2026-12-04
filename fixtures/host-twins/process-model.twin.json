@@ -1,0 +1,490 @@
+{
+  "$schema": "./twin.schema.json",
+  "id": "process-model",
+  "program": "process-model.lolo",
+  "description": "Processes and routing (EXEC-CONC-0, EXEC-CONC-2): boot seeds and a host's own dispatch run on Program, each viewer's dispatch on that viewer's Session with its own instance, a declared background tick is a Program due-tick posted by a wake at the instant the kernel named, and a dispatch for an ended session is refused SESSION_ENDED 409 on every host while other sessions run on. Outcomes, emits and renders of the boot, mount, BUMP and PING steps were recorded on 2026-12-03 from orb-erlang 19.5.0 running the program on the native kernel and on the .lolo kernel through std KernelParity (equal on both); the two-viewer, wake, end-session and schedule expectations follow from the rules each step names and are checked first by the native runner.",
+  "rules": [
+    "EXEC-CONC-0",
+    "EXEC-CONC-2",
+    "EXEC-SEED-4",
+    "EXEC-DIST-9",
+    "EXEC-DIST-19",
+    "EXEC-CALL-1",
+    "EXEC-TICK-6"
+  ],
+  "hosts": [
+    "rust",
+    "node",
+    "web",
+    "wasm",
+    "ffi",
+    "android",
+    "ios",
+    "os",
+    "cli"
+  ],
+  "clock": {
+    "start": 1767225600000
+  },
+  "steps": [
+    {
+      "do": "boot",
+      "rules": [
+        "EXEC-CONC-0",
+        "EXEC-DIST-9",
+        "EXEC-TICK-6"
+      ],
+      "route": "boot",
+      "expect": {
+        "outcomes": [
+          {
+            "trait": "Beat",
+            "event": "INIT",
+            "from": "idle",
+            "to": "idle",
+            "fired": true,
+            "owner": "shared",
+            "crossing": false
+          }
+        ],
+        "emitted": [],
+        "rendered": [],
+        "states": {
+          "Beat": "idle"
+        },
+        "nextWakeAt": 1767225601000,
+        "schedule": [
+          {
+            "process": "program",
+            "message": "dispatch",
+            "route": "boot"
+          }
+        ]
+      }
+    },
+    {
+      "do": "mount",
+      "rules": [
+        "EXEC-CONC-0",
+        "EXEC-CONC-2",
+        "EXEC-SEED-4"
+      ],
+      "viewer": "v1",
+      "route": "/",
+      "expect": {
+        "outcomes": [
+          {
+            "trait": "Count",
+            "event": "INIT",
+            "from": "idle",
+            "to": "idle",
+            "fired": true,
+            "owner": "session",
+            "crossing": false
+          }
+        ],
+        "emitted": [],
+        "rendered": [
+          {
+            "slot": "main",
+            "trait": "Count",
+            "content": {
+              "type": "stat-display",
+              "label": "Count",
+              "value": 0
+            }
+          }
+        ],
+        "states": {
+          "Count": "idle"
+        },
+        "schedule": [
+          {
+            "process": "session:v1",
+            "message": "dispatch",
+            "route": "/"
+          }
+        ]
+      }
+    },
+    {
+      "do": "mount",
+      "rules": [
+        "EXEC-CONC-0",
+        "EXEC-CONC-2",
+        "EXEC-SEED-4"
+      ],
+      "viewer": "v2",
+      "route": "/",
+      "expect": {
+        "outcomes": [
+          {
+            "trait": "Count",
+            "event": "INIT",
+            "from": "idle",
+            "to": "idle",
+            "fired": true,
+            "owner": "session",
+            "crossing": false
+          }
+        ],
+        "emitted": [],
+        "rendered": [
+          {
+            "slot": "main",
+            "trait": "Count",
+            "content": {
+              "type": "stat-display",
+              "label": "Count",
+              "value": 0
+            }
+          }
+        ],
+        "states": {
+          "Count": "idle"
+        },
+        "schedule": [
+          {
+            "process": "session:v2",
+            "message": "dispatch",
+            "route": "/"
+          }
+        ]
+      }
+    },
+    {
+      "do": "dispatch",
+      "rules": [
+        "EXEC-CONC-0",
+        "EXEC-CONC-2"
+      ],
+      "viewer": "v1",
+      "trait": "Count",
+      "event": "BUMP",
+      "payload": {},
+      "expect": {
+        "outcomes": [
+          {
+            "trait": "Count",
+            "event": "BUMP",
+            "from": "idle",
+            "to": "idle",
+            "fired": true,
+            "owner": "session",
+            "crossing": false
+          }
+        ],
+        "emitted": [
+          {
+            "event": "BUMPED",
+            "payload": {
+              "n": 1
+            }
+          }
+        ],
+        "rendered": [
+          {
+            "slot": "main",
+            "trait": "Count",
+            "content": {
+              "type": "stat-display",
+              "label": "Count",
+              "value": 1
+            }
+          }
+        ],
+        "states": {
+          "Count": "idle"
+        },
+        "schedule": [
+          {
+            "process": "session:v1",
+            "message": "dispatch",
+            "trait": "Count",
+            "event": "BUMP"
+          }
+        ]
+      }
+    },
+    {
+      "do": "dispatch",
+      "rules": [
+        "EXEC-CONC-0",
+        "EXEC-CONC-2"
+      ],
+      "viewer": "v1",
+      "trait": "Count",
+      "event": "BUMP",
+      "payload": {},
+      "expect": {
+        "outcomes": [
+          {
+            "trait": "Count",
+            "event": "BUMP",
+            "from": "idle",
+            "to": "idle",
+            "fired": true,
+            "owner": "session",
+            "crossing": false
+          }
+        ],
+        "emitted": [
+          {
+            "event": "BUMPED",
+            "payload": {
+              "n": 2
+            }
+          }
+        ],
+        "rendered": [
+          {
+            "slot": "main",
+            "trait": "Count",
+            "content": {
+              "type": "stat-display",
+              "label": "Count",
+              "value": 2
+            }
+          }
+        ],
+        "states": {
+          "Count": "idle"
+        },
+        "schedule": [
+          {
+            "process": "session:v1",
+            "message": "dispatch",
+            "trait": "Count",
+            "event": "BUMP"
+          }
+        ]
+      }
+    },
+    {
+      "do": "dispatch",
+      "rules": [
+        "EXEC-CONC-0",
+        "EXEC-CONC-2"
+      ],
+      "viewer": "v2",
+      "trait": "Count",
+      "event": "BUMP",
+      "payload": {},
+      "expect": {
+        "outcomes": [
+          {
+            "trait": "Count",
+            "event": "BUMP",
+            "from": "idle",
+            "to": "idle",
+            "fired": true,
+            "owner": "session",
+            "crossing": false
+          }
+        ],
+        "emitted": [
+          {
+            "event": "BUMPED",
+            "payload": {
+              "n": 1
+            }
+          }
+        ],
+        "rendered": [
+          {
+            "slot": "main",
+            "trait": "Count",
+            "content": {
+              "type": "stat-display",
+              "label": "Count",
+              "value": 1
+            }
+          }
+        ],
+        "states": {
+          "Count": "idle"
+        },
+        "schedule": [
+          {
+            "process": "session:v2",
+            "message": "dispatch",
+            "trait": "Count",
+            "event": "BUMP"
+          }
+        ]
+      }
+    },
+    {
+      "do": "dispatch",
+      "rules": [
+        "EXEC-CONC-0",
+        "EXEC-CONC-2"
+      ],
+      "trait": "Beat",
+      "event": "PING",
+      "payload": {},
+      "expect": {
+        "outcomes": [
+          {
+            "trait": "Beat",
+            "event": "PING",
+            "from": "idle",
+            "to": "idle",
+            "fired": true,
+            "owner": "shared",
+            "crossing": false
+          }
+        ],
+        "emitted": [
+          {
+            "event": "PINGED",
+            "payload": {
+              "pings": 1
+            }
+          }
+        ],
+        "rendered": [],
+        "states": {
+          "Beat": "idle"
+        },
+        "schedule": [
+          {
+            "process": "program",
+            "message": "dispatch",
+            "trait": "Beat",
+            "event": "PING"
+          }
+        ]
+      }
+    },
+    {
+      "do": "wake",
+      "rules": [
+        "EXEC-CONC-2",
+        "EXEC-TICK-6"
+      ],
+      "at": 1767225601000,
+      "expect": {
+        "outcomes": [
+          {
+            "trait": "Beat",
+            "event": "beat",
+            "from": "idle",
+            "to": "idle",
+            "fired": true,
+            "owner": "shared",
+            "crossing": false
+          }
+        ],
+        "emitted": [],
+        "rendered": [],
+        "states": {
+          "Beat": "idle"
+        },
+        "nextWakeAt": 1767225602000,
+        "schedule": [
+          {
+            "process": "program",
+            "message": "due-tick",
+            "trait": "Beat",
+            "tick": "beat"
+          }
+        ]
+      }
+    },
+    {
+      "do": "endSession",
+      "rules": [
+        "EXEC-DIST-19"
+      ],
+      "viewer": "v1",
+      "expect": {
+        "outcomes": [],
+        "emitted": [],
+        "rendered": [],
+        "schedule": [
+          {
+            "process": "session:v1",
+            "message": "end-session",
+            "key": "v1"
+          }
+        ]
+      }
+    },
+    {
+      "do": "dispatch",
+      "rules": [
+        "EXEC-CALL-1",
+        "EXEC-DIST-19"
+      ],
+      "viewer": "v1",
+      "trait": "Count",
+      "event": "BUMP",
+      "payload": {},
+      "expect": {
+        "outcomes": [],
+        "emitted": [],
+        "rendered": [],
+        "refusal": {
+          "code": "SESSION_ENDED",
+          "status": 409
+        },
+        "schedule": []
+      }
+    },
+    {
+      "do": "dispatch",
+      "rules": [
+        "EXEC-CONC-0",
+        "EXEC-CONC-2"
+      ],
+      "viewer": "v2",
+      "trait": "Count",
+      "event": "BUMP",
+      "payload": {},
+      "expect": {
+        "outcomes": [
+          {
+            "trait": "Count",
+            "event": "BUMP",
+            "from": "idle",
+            "to": "idle",
+            "fired": true,
+            "owner": "session",
+            "crossing": false
+          }
+        ],
+        "emitted": [
+          {
+            "event": "BUMPED",
+            "payload": {
+              "n": 2
+            }
+          }
+        ],
+        "rendered": [
+          {
+            "slot": "main",
+            "trait": "Count",
+            "content": {
+              "type": "stat-display",
+              "label": "Count",
+              "value": 2
+            }
+          }
+        ],
+        "states": {
+          "Count": "idle"
+        },
+        "schedule": [
+          {
+            "process": "session:v2",
+            "message": "dispatch",
+            "trait": "Count",
+            "event": "BUMP"
+          }
+        ]
+      }
+    }
+  ]
+}
