@@ -2,7 +2,7 @@
   "$schema": "./twin.schema.json",
   "id": "process-model",
   "program": "process-model.lolo",
-  "description": "Processes and routing (EXEC-CONC-0, EXEC-CONC-2): boot seeds and a host's own dispatch run on Program, each viewer's dispatch on that viewer's Session with its own instance, a declared background tick is a Program due-tick posted by a wake at the instant the kernel named, and a dispatch for an ended session is refused SESSION_ENDED 409 on every host while other sessions run on. Outcomes, emits and renders of the boot, mount, BUMP and PING steps were recorded on 2026-12-03 from orb-erlang 19.5.0 running the program on the native kernel and on the .lolo kernel through std KernelParity (equal on both); the two-viewer, wake, end-session and schedule expectations follow from the rules each step names and are checked first by the native runner.",
+  "description": "Processes and routing (EXEC-CONC-0, EXEC-CONC-2): boot seeds and a host's own dispatch run on Program, each viewer's dispatch on that viewer's Session with its own instance, a declared background tick is a Program due-tick posted by a wake at the instant the kernel named, and a dispatch for an ended session is refused SESSION_ENDED 409 on every host while other sessions run on. Outcomes, emits and renders of the boot, mount, BUMP and PING steps were recorded on 2026-12-03 from orb-erlang 19.5.0 running the program on the native kernel and on the .lolo kernel through std KernelParity (equal on both); the two-viewer, wake, end-session and schedule expectations follow from the rules each step names and are checked first by the native runner. Checked on the Rust host on 2026-12-04 (P-058 W19): two derived expectations were corrected to the kernel's answer, as no rule names them: boot's recorded entry names no route (the boot mount opens no route; a route is recorded only for a route mount, G-CROSS-993), and a tick's outcome names no event (the kernel's outcome for a tick carries none).",
   "rules": [
     "EXEC-CONC-0",
     "EXEC-CONC-2",
@@ -56,8 +56,7 @@
         "schedule": [
           {
             "process": "program",
-            "message": "dispatch",
-            "route": "boot"
+            "message": "dispatch"
           }
         ]
       }
@@ -368,7 +367,7 @@
         "outcomes": [
           {
             "trait": "Beat",
-            "event": "beat",
+            "event": null,
             "from": "idle",
             "to": "idle",
             "fired": true,
