@@ -57,7 +57,7 @@ fn threaded(kernel: &Arc<RuntimeKernel>, store: Arc<dyn EntitySource>) -> Arc<Os
 }
 
 fn go(api: &RuntimeKernel, store: &Arc<dyn EntitySource>, router: &Router) {
-    let mut progress = api.start_dispatch("Sender", None, "GO", Value::Null, None, None).unwrap();
+    let mut progress = api.program_turn().start_dispatch("Sender", None, "GO", Value::Null, None, None).unwrap();
     while let Progress::Await { continuation, requests } = progress {
         let replies = requests
             .iter()

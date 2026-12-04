@@ -230,7 +230,7 @@ impl Opener {
         // Each call reads only what this event answered, never an earlier call's answer or refusal.
         self.host.dispatch("Opener", RUN_ENTITY, "RESET", orbital_core::Value::Null).map_err(|e| format!("opener RESET: {e}"))?;
         self.host.dispatch("Opener", RUN_ENTITY, event, value_of(payload)?).map_err(|e| format!("opener {event}: {e}"))?;
-        let mut entity = orbital_core::json_value::value_to_json(&self.host.kernel().snapshot_trait("Opener", Some(RUN_ENTITY)).entity);
+        let mut entity = orbital_core::json_value::value_to_json(&self.host.kernel().program_turn().snapshot_trait("Opener", Some(RUN_ENTITY)).entity);
         let mut take = |key: &str| entity.get_mut(key).map(Json::take).filter(|v| !v.is_null());
         if let Some(refusal) = take("failed") {
             return Err(guest_error(&refusal));
@@ -249,8 +249,8 @@ struct Served {
 fn served_open(schema: &OrbitalSchema, source: &Path, route: &str) -> Result<Served, String> {
     let host = boot(schema.clone(), source, Arc::new(DriverAdapter::memory()), &BootEnv::new(), false, HostConfig::default()).map_err(|e| e.to_string())?;
     let mut seeds = host.boot_mounts(ProtocolSide::Server);
-    let circuit = host.kernel().page_circuit(None, Some(route))?;
-    for seed in host.kernel().route_mounts(route) {
+    let circuit = host.kernel().program_turn().page_circuit(None, Some(route))?;
+    for seed in host.kernel().program_turn().route_mounts(route) {
         if !seeds.iter().any(|held| held.r#trait == seed.r#trait) {
             seeds.push(seed);
         }
@@ -268,7 +268,7 @@ fn served_open(schema: &OrbitalSchema, source: &Path, route: &str) -> Result<Ser
 
 /// Each store the mock seeder minted rows for that holds none after the mount: `(collection, minted, stored)`.
 fn unwritten_seed(served: &Served, program: &Json) -> Vec<(String, usize, usize)> {
-    let seeder = served.host.kernel().snapshot_trait(SEEDER_TRAIT, Some(RUN_ENTITY));
+    let seeder = served.host.kernel().program_turn().snapshot_trait(SEEDER_TRAIT, Some(RUN_ENTITY));
     let entity = orbital_core::json_value::value_to_json(&seeder.entity);
     let Some(stores) = entity.get("dsStores").and_then(Json::as_object) else { return Vec::new() };
     let mut entity_of: BTreeMap<String, String> = BTreeMap::new();
@@ -302,7 +302,7 @@ fn served_rows(served: &Served) -> Json {
         .traits
         .iter()
         .map(|name| {
-            let snapshot = served.host.kernel().snapshot_trait(name, Some(RUN_ENTITY));
+            let snapshot = served.host.kernel().program_turn().snapshot_trait(name, Some(RUN_ENTITY));
             // A trait with no instance yet holds no row, as the guest's `program/inputs` lists only instances.
             let entity = if snapshot.state.is_empty() {
                 Json::Null
@@ -723,7 +723,7 @@ fn launchpad_catalog_listing_settles() {
     let program = resolve(&path).unwrap();
     let served = served_open(&program, &path, "/almadar-behaviors/std-note").unwrap();
     for second in 0..2 {
-        let snapshot = served.host.kernel().snapshot_trait("BehaviorCatalogData", Some(RUN_ENTITY));
+        let snapshot = served.host.kernel().program_turn().snapshot_trait("BehaviorCatalogData", Some(RUN_ENTITY));
         eprintln!("BehaviorCatalogData state at {second}s: {}", snapshot.state);
         if snapshot.state != "loading" {
             let entity = orbital_core::json_value::value_to_json(&snapshot.entity);
@@ -858,7 +858,7 @@ fn launchpad_behavior_deep_link_mount() {
     }
     for wait in [0u64, 2, 5] {
         std::thread::sleep(Duration::from_secs(wait));
-        let data = host.kernel().snapshot_trait("BehaviorCatalogData", Some(RUN_ENTITY));
+        let data = host.kernel().program_turn().snapshot_trait("BehaviorCatalogData", Some(RUN_ENTITY));
         let entity = orbital_core::json_value::value_to_json(&data.entity);
         eprintln!("served BehaviorCatalogData after +{wait}s: state {:?} entries {} error {}", data.state, entity["entries"].as_array().map_or(0, Vec::len), entity["error"]);
     }
@@ -955,7 +955,7 @@ fn catalog_guest_seeded_rows() {
             let called = opener.run("CALL", json!({ "address": address, "payload": {} }));
             eprintln!("  call {address}: {}", called.as_ref().map(|a| a["outcomes"].to_string()).unwrap_or_else(|e| e.clone()).chars().take(600).collect::<String>());
             std::thread::sleep(Duration::from_secs(3));
-            let entity = orbital_core::json_value::value_to_json(&opener.host.kernel().snapshot_trait("Opener", Some(RUN_ENTITY)).entity);
+            let entity = orbital_core::json_value::value_to_json(&opener.host.kernel().program_turn().snapshot_trait("Opener", Some(RUN_ENTITY)).entity);
             let ticks = entity["ticks"].as_array().cloned().unwrap_or_default();
             eprintln!("  tick items after 3s: {}", ticks.len());
             let painting: Vec<&Json> = ticks.iter().filter(|t| t["rendered"].as_array().is_some_and(|r| !r.is_empty())).collect();

@@ -71,7 +71,7 @@ mod http1_listen_parity {
         let text = |name: &str| options.get(name).and_then(Value::as_str).map(str::to_string).ok_or_else(|| failure(format!("program/dispatch: option {name}")));
         let (trait_name, event, client) = (text("targetTrait")?, text("event")?, text("clientId")?);
         let _session = kernel.enter_session(&client);
-        let progress = kernel.start_dispatch(&trait_name, None, &event, payload.clone(), None, None).map_err(|e| failure(format!("{e:?}")))?;
+        let progress = kernel.host_turn(Some(client.as_str())).start_dispatch(&trait_name, None, &event, payload.clone(), None, None).map_err(|e| failure(format!("{e:?}")))?;
         let host = |request: &IoRequest| BlockingHost { source: store, service: None, substrate: None }.answer(request);
         let outcomes = drive_blocking(kernel, progress, &host).map_err(|e| failure(format!("{e:?}")))?;
         let mut response = orbital_core::EventResponse::from_process_results(&outcomes, &trait_name, &event);
@@ -211,7 +211,7 @@ mod http1_listen_parity {
         }
 
         fn fire_on(&self, on: &str, row: Option<&str>, event: &str, payload: Json) {
-            let progress = self.kernel.start_dispatch(on, row, event, v(payload), None, None).unwrap_or_else(|e| panic!("{event}: {e:?}"));
+            let progress = self.kernel.program_turn().start_dispatch(on, row, event, v(payload), None, None).unwrap_or_else(|e| panic!("{event}: {e:?}"));
             let outcomes = self.sink.drive(progress).unwrap_or_else(|e| panic!("{event} drive: {e:?}"));
             self.events.lock().expect("events").extend(emits(&outcomes));
         }
@@ -672,7 +672,7 @@ mod machine_parity {
         let kernel = RuntimeKernel::new(RuntimeEnvironment::Server, store.clone(), KernelConfig::default());
         kernel.register_schema(resolved_lolo("almadar-std/behaviors/lolo/dev/atoms/std-machine.lolo")).expect("register");
         let payload: Value = orbital_core::json_value::from_json_value(&json!({ "program": serde_json::to_value(program).expect("program json") })).expect("payload");
-        let progress = kernel.start_dispatch("Machine", None, "MACHINE_READ", payload, None, None).unwrap_or_else(|e| panic!("dispatch: {e:?}"));
+        let progress = kernel.program_turn().start_dispatch("Machine", None, "MACHINE_READ", payload, None, None).unwrap_or_else(|e| panic!("dispatch: {e:?}"));
         let answer = |request: &IoRequest| BlockingHost { source: store.as_ref(), service: None, substrate: None }.answer(request);
         let outcomes = drive_blocking(&kernel, progress, &answer).unwrap_or_else(|e| panic!("drive: {e:?}"));
         let answered: Vec<Json> = outcomes
@@ -1480,7 +1480,7 @@ mod typed_boundary_differential {
 
     fn dispatch(kernel: &RuntimeKernel, store: &Arc<dyn EntitySource>, trait_name: &str, event: &str, payload: &Json) -> Result<(), String> {
         let value: Value = orbital_core::json_value::from_json_value(&payload).map_err(|e| format!("payload does not convert: {e}"))?;
-        let progress = kernel.start_dispatch(trait_name, None, event, value, None, None).map_err(|e| format!("dispatch refused: {e}"))?;
+        let progress = kernel.program_turn().start_dispatch(trait_name, None, event, value, None, None).map_err(|e| format!("dispatch refused: {e}"))?;
         let answer = |request: &IoRequest| BlockingHost { source: store.as_ref(), service: None, substrate: None }.answer(request);
         let outcomes = drive_blocking(kernel, progress, &answer).map_err(|e| format!("dispatch failed: {e}"))?;
         let mut refusals = Vec::new();

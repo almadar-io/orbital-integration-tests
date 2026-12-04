@@ -149,7 +149,7 @@ mod supervisor_host_effects {
             let sink = Arc::new(KernelCompletionSink::new(kernel.clone(), answer, on_done));
             handles.completions.set_sink(sink.clone());
             let rig = Rig { kernel, sink, handles, events, errors };
-            let progress = rig.kernel.start_dispatch("Supervisor", None, "START", Value::Null, None, None).expect("START");
+            let progress = rig.kernel.program_turn().start_dispatch("Supervisor", None, "START", Value::Null, None, None).expect("START");
             let outcomes = rig.sink.drive(progress).expect("START drives to its end");
             lock(&rig.events).extend(emits(&outcomes));
             rig
@@ -160,7 +160,7 @@ mod supervisor_host_effects {
         }
 
         fn state(&self) -> String {
-            self.kernel.snapshot_trait("Supervisor", None).state
+            self.kernel.program_turn().snapshot_trait("Supervisor", None).state
         }
 
         fn wait_until(&self, what: &str, done: impl Fn(&[(String, Value)]) -> bool) {
@@ -201,7 +201,7 @@ mod supervisor_host_effects {
 
     fn send(rig: &Rig, event: &str, payload: Json) {
         let payload: Value = orbital_core::json_value::from_json_value(&payload).expect("payload");
-        let progress = rig.kernel.start_dispatch("Supervisor", None, event, payload, None, None).expect(event);
+        let progress = rig.kernel.program_turn().start_dispatch("Supervisor", None, event, payload, None, None).expect(event);
         let outcomes = rig.sink.drive(progress).expect("the request drives to its end");
         lock(&rig.events).extend(emits(&outcomes));
     }
