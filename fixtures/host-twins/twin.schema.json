@@ -72,8 +72,6 @@
         "web",
         "wasm",
         "ffi",
-        "android",
-        "ios",
         "os",
         "cli"
       ]
