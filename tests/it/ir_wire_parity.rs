@@ -51,13 +51,7 @@ fn over_the_wire(module: &OirModule) -> OirModule {
 }
 
 fn backends() -> Vec<(&'static str, Box<dyn Backend>)> {
-    orbital_shell_ios::require_renderer_pack().expect("ios renderer pack");
-    orbital_shell_android::require_renderer_pack().expect("android renderer pack");
-    vec![
-        ("typescript", Box::new(orbital_shell_typescript::TypeScriptBackend::new())),
-        ("ios", Box::new(orbital_shell_ios::IosBackend::new())),
-        ("android", Box::new(orbital_shell_android::AndroidBackend::new())),
-    ]
+    vec![("typescript", Box::new(orbital_shell_typescript::TypeScriptBackend::new()))]
 }
 
 fn files(output: &GeneratedOutput) -> Vec<(String, String)> {

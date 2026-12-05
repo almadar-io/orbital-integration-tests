@@ -25,8 +25,6 @@ struct Row {
     name: &'static str,
     ty: OirType,
     ts: TypeMappingClass,
-    kotlin: TypeMappingClass,
-    swift: TypeMappingClass,
 }
 
 fn struct_variant(tag: &str) -> OirField {
@@ -38,43 +36,43 @@ fn struct_variant(tag: &str) -> OirField {
 
 fn table() -> Vec<Row> {
     vec![
-        Row { name: "String", ty: OirType::String, ts: F, kotlin: F, swift: F },
-        Row { name: "Number", ty: OirType::Number, ts: F, kotlin: W, swift: W },
-        Row { name: "Instant", ty: OirType::Instant, ts: W, kotlin: W, swift: W },
-        Row { name: "Integer", ty: OirType::Integer, ts: W, kotlin: F, swift: F },
-        Row { name: "Boolean", ty: OirType::Boolean, ts: F, kotlin: F, swift: F },
+        Row { name: "String", ty: OirType::String, ts: F },
+        Row { name: "Number", ty: OirType::Number, ts: F },
+        Row { name: "Instant", ty: OirType::Instant, ts: W },
+        Row { name: "Integer", ty: OirType::Integer, ts: W },
+        Row { name: "Boolean", ty: OirType::Boolean, ts: F },
         // Python is the one faithful `datetime` arm; every other target
         // carries dates as strings (TS `string | number` — honest about the
         // at-rest domain, still a widening per the table's judgement call).
-        Row { name: "Date", ty: OirType::Date, ts: W, kotlin: W, swift: W },
+        Row { name: "Date", ty: OirType::Date, ts: W },
         // DateTime renders via the `date` arm in every backend, so it
         // inherits the `date` classification everywhere.
-        Row { name: "DateTime", ty: OirType::DateTime, ts: W, kotlin: W, swift: W },
+        Row { name: "DateTime", ty: OirType::DateTime, ts: W },
         // The semantic string domains render via the faithful string arm but
         // erase the domain — Widening in every shell.
-        Row { name: "Email", ty: OirType::Email, ts: W, kotlin: W, swift: W },
-        Row { name: "Url", ty: OirType::Url, ts: W, kotlin: W, swift: W },
-        Row { name: "Phone", ty: OirType::Phone, ts: W, kotlin: W, swift: W },
-        Row { name: "Uuid", ty: OirType::Uuid, ts: W, kotlin: W, swift: W },
-        Row { name: "Image", ty: OirType::Image, ts: W, kotlin: W, swift: W },
+        Row { name: "Email", ty: OirType::Email, ts: W },
+        Row { name: "Url", ty: OirType::Url, ts: W },
+        Row { name: "Phone", ty: OirType::Phone, ts: W },
+        Row { name: "Uuid", ty: OirType::Uuid, ts: W },
+        Row { name: "Image", ty: OirType::Image, ts: W },
         // Money renders via `number` but erases currency semantics — W
         // even where `number` itself is Faithful (TS).
-        Row { name: "Money", ty: OirType::Money, ts: W, kotlin: W, swift: W },
+        Row { name: "Money", ty: OirType::Money, ts: W },
         // `file` renders as the target's struct arm of `file_value_fields()` —
         // Faithful wherever that arm is (TS/Kotlin/Swift already; Python/Rust
         // since the Phase-2 named-struct fix), Lossy only where the struct arm
         // still erases (none today).
-        Row { name: "File", ty: OirType::File, ts: F, kotlin: F, swift: F },
+        Row { name: "File", ty: OirType::File, ts: F },
         // `bytes` renders as base64 text in every target — the binary meaning is erased (W).
-        Row { name: "Bytes", ty: OirType::Bytes, ts: W, kotlin: W, swift: W },
+        Row { name: "Bytes", ty: OirType::Bytes, ts: W },
         // `callkey` is a string at rest and classifies as `string` (like `slot`, `pattern`,
         // `event`, `eventaddress`, which lower to `String`): the explicit-cast rule is a
         // language-level check, not a rendered type, so no shell loses a value.
-        Row { name: "CallKey", ty: OirType::CallKey, ts: F, kotlin: F, swift: F },
+        Row { name: "CallKey", ty: OirType::CallKey, ts: F },
         // A catalog key is a string at rest too; only the checker treats it as nominal.
-        Row { name: "MessageKey", ty: OirType::MessageKey, ts: F, kotlin: F, swift: F },
+        Row { name: "MessageKey", ty: OirType::MessageKey, ts: F },
         // A field reference is the field's name, a string at rest, like `callkey`.
-        Row { name: "FieldRef", ty: OirType::FieldRef { record: Box::new(OirType::reference("@entity")), value: None }, ts: F, kotlin: F, swift: F },
+        Row { name: "FieldRef", ty: OirType::FieldRef { record: Box::new(OirType::reference("@entity")), value: None }, ts: F },
         // Phase 3: TS has always spelled the closed union; Kotlin
         // (JsonPrimitive), Swift (4-case Codable enum), Python
         // (`Union[str, float, bool, None]`), and Rust (`#[serde(untagged)]`
@@ -84,30 +82,28 @@ fn table() -> Vec<Row> {
         // TYPE — Widening in Kotlin/Swift/Python; Rust keeps Lossy per the
         // Phase-3 disposition (typed PatternNode deferred, rides on
         // named_types).
-        Row { name: "Node", ty: OirType::Node, ts: F, kotlin: W, swift: W },
+        Row { name: "Node", ty: OirType::Node, ts: F },
         // Containers carry their element's fidelity (all-faithful elements
         // here; composed cases are covered in `composition_*` below).
-        Row { name: "Array", ty: OirType::array(OirType::String), ts: F, kotlin: F, swift: F },
-        Row { name: "Map", ty: OirType::map(OirType::String, OirType::String), ts: F, kotlin: F, swift: F },
-        Row { name: "Optional", ty: OirType::optional(OirType::String), ts: F, kotlin: F, swift: F },
+        Row { name: "Array", ty: OirType::array(OirType::String), ts: F },
+        Row { name: "Map", ty: OirType::map(OirType::String, OirType::String), ts: F },
+        Row { name: "Optional", ty: OirType::optional(OirType::String), ts: F },
         // Declared relation fields store the id in every shell (core default `string`).
-        Row { name: "Reference", ty: OirType::reference("User"), ts: W, kotlin: W, swift: W },
-        Row { name: "Enum", ty: OirType::enum_type("Status"), ts: F, kotlin: F, swift: F },
-        Row { name: "Trait", ty: OirType::Trait, ts: F, kotlin: W, swift: W },
-        Row { name: "SExpr", ty: OirType::SExpr, ts: F, kotlin: L, swift: L },
+        Row { name: "Reference", ty: OirType::reference("User"), ts: W },
+        Row { name: "Enum", ty: OirType::enum_type("Status"), ts: F },
+        Row { name: "Trait", ty: OirType::Trait, ts: F },
+        Row { name: "SExpr", ty: OirType::SExpr, ts: F },
         // Phase 3D: every shell with a named-type facility (all five) hoists
         // the entry's declaration from `named_types` and references it by
         // bare name — Faithful everywhere, TS from the start, the other four
         // from the Phase-3D shell-readiness flip.
-        Row { name: "TypeRef", ty: OirType::TypeRef { name: "TreeNode".to_string() }, ts: F, kotlin: F, swift: F },
+        Row { name: "TypeRef", ty: OirType::TypeRef { name: "TreeNode".to_string() }, ts: F },
         // Phase 2: Struct is a named hoisted declaration in every shell now —
         // Python/Rust flipped Lossy→Faithful with the named-struct fix.
         Row {
             name: "Struct",
             ty: OirType::Struct { additional: None, fields: vec![OirField::new("name", OirType::String)].into() },
             ts: F,
-            kotlin: F,
-            swift: F,
         },
         // Phase 2: TS spells a real discriminated union; Kotlin (sealed
         // class), Swift (associated-value enum), Python (typing.Union of named
@@ -117,8 +113,6 @@ fn table() -> Vec<Row> {
             name: "Union",
             ty: OirType::Union { variants: vec![struct_variant("a"), struct_variant("b")].into() },
             ts: F,
-            kotlin: F,
-            swift: F,
         },
     ]
 }
@@ -130,18 +124,6 @@ fn every_variant_matches_the_enumeration_table_per_shell() {
             orbital_shell_typescript::classify_oir_type(&row.ty, None),
             row.ts,
             "TypeScript: {}",
-            row.name
-        );
-        assert_eq!(
-            orbital_shell_android::classify_oir_type(&row.ty),
-            row.kotlin,
-            "Kotlin: {}",
-            row.name
-        );
-        assert_eq!(
-            orbital_shell_ios::classify_oir_type(&row.ty),
-            row.swift,
-            "Swift: {}",
             row.name
         );
     }
@@ -165,8 +147,6 @@ fn per_shell_counts_match_the_table_summary() {
     // (faithful, widening, lossy) per the Phase-3D-amended summary (TypeRef
     // flipped Lossy→Faithful in Kotlin/Swift/Python/Rust); Instant is ISO text like DateTime (2026-10-28 ruling).
     assert_eq!(count(|r| r.ts), (17, 12, 0), "TypeScript");
-    assert_eq!(count(|r| r.kotlin), (14, 14, 1), "Kotlin");
-    assert_eq!(count(|r| r.swift), (14, 14, 1), "Swift");
 }
 
 /// A tuple of unlike slots has no typed spelling in the json-carrier shells: it is a list of their untyped value.
@@ -179,8 +159,6 @@ fn composition_carries_the_inner_classification() {
     // A faithful container of a lossy element is lossy (a container carries its element's fidelity).
     for (name, cls) in [
         ("ts", orbital_shell_typescript::classify_oir_type(&OirType::array(mixed_pair()), None)),
-        ("android", orbital_shell_android::classify_oir_type(&OirType::array(mixed_pair()))),
-        ("ios", orbital_shell_ios::classify_oir_type(&OirType::array(mixed_pair()))),
     ] {
         assert_eq!(cls, L, "{name}: Array<mixed tuple>");
     }

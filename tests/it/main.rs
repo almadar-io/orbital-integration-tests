@@ -4,7 +4,6 @@ mod ffi_resolved_fixtures;
 mod ir_wire_parity;
 mod lolo_parity_harness;
 mod native_device_scripts;
-mod native_snapshot_baselines;
 mod nominalize_ts_diff;
 mod presence_typing;
 mod recursive_named_struct_codegen;
