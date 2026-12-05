@@ -41,7 +41,7 @@ fn kernel(unit: &str) -> (Arc<RuntimeKernel>, Arc<dyn EntitySource>) {
     let store: Arc<dyn EntitySource> = Arc::new(InMemoryEntityCache::new());
     let kernel = RuntimeKernel::new(RuntimeEnvironment::Server, store.clone(), KernelConfig { unit: Some(unit.to_string()), ..KernelConfig::default() });
     kernel.register_schema(program()).unwrap();
-    (Arc::new(kernel), store)
+    (kernel, store)
 }
 
 /// `web` served by scheduler threads: its owners' mailboxes run there. The handles keep the sink.

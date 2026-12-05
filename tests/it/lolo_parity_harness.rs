@@ -160,7 +160,7 @@ mod http1_listen_parity {
             let grants: Arc<OsGrants> = Arc::new(orbital_core::json_value::from_json_value(&json!({ "net": [{ "target": format!("127.0.0.1:{port}"), "kinds": ["listen"] }], "env": ["PORT"] })).expect("grants"));
             let store: Arc<dyn EntitySource> = Arc::new(InMemoryEntityCache::new());
             let config = KernelConfig { substrate_handler: Some(Arc::new(NoDirectSubstrate)), ..KernelConfig::default() };
-            let kernel = Arc::new(RuntimeKernel::new(RuntimeEnvironment::Server, store.clone(), config));
+            let kernel = RuntimeKernel::new(RuntimeEnvironment::Server, store.clone(), config);
             kernel.register_schema(schema(&path, port, knobs)).expect("register");
             let handles = Arc::new(OsHandles::default());
             let answer: Arc<CompletionAnswerer> = {
@@ -210,9 +210,9 @@ mod http1_listen_parity {
             self.fire_on(on, Some(&row), event, payload)
         }
 
+        /// A host's dispatch through the kernel's one door: the process that owns `on`'s `row` steps it (P-058 pillar 1).
         fn fire_on(&self, on: &str, row: Option<&str>, event: &str, payload: Json) {
-            let progress = self.kernel.program_turn().start_dispatch(on, row, event, v(payload), None, None).unwrap_or_else(|e| panic!("{event}: {e:?}"));
-            let outcomes = self.sink.drive(progress).unwrap_or_else(|e| panic!("{event} drive: {e:?}"));
+            let outcomes = self.kernel.program_turn().dispatch(on, row, event, v(payload)).unwrap_or_else(|e| panic!("{event}: {e:?}"));
             self.events.lock().expect("events").extend(emits(&outcomes));
         }
 
@@ -1471,7 +1471,7 @@ mod typed_boundary_differential {
         }
     }
 
-    fn boot(schema: &OrbitalSchema) -> (RuntimeKernel, Arc<dyn EntitySource>) {
+    fn boot(schema: &OrbitalSchema) -> (Arc<RuntimeKernel>, Arc<dyn EntitySource>) {
         let store: Arc<dyn EntitySource> = Arc::new(InMemoryEntityCache::new());
         let kernel = RuntimeKernel::new(RuntimeEnvironment::Server, store.clone(), KernelConfig::default());
         kernel.register_schema(schema.clone()).unwrap_or_else(|e| panic!("register: {e:?}"));
