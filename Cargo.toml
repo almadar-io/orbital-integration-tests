@@ -21,7 +21,6 @@ orbital-router = { git = "https://github.com/almadar-io/orbital-router", branch 
 orbital-canvas = { git = "https://github.com/almadar-io/orbital-canvas", branch = "main" }
 orbital-shell-typescript = { git = "https://github.com/almadar-io/orbital-shell-typescript", branch = "main" }
 orbital-shell-rust = { git = "https://github.com/almadar-io/orbital-shell-rust", branch = "main" }
-orbital-client-dioxus = { git = "https://github.com/almadar-io/orbital-shell-rust", branch = "main", features = ["native"] }
 orbital-shell-chrome = { git = "https://github.com/almadar-io/orbital-shell-typescript", branch = "main" }
 chrono = { version = "0.4", features = ["serde"] }
 p256 = { version = "0.13", default-features = false, features = ["alloc", "ecdsa"] }
