@@ -397,7 +397,7 @@ fn the_process_model_twin_plays_on_the_rust_host_as_recorded() {
 }
 
 #[test]
-#[ignore = "W19b-6, wave 3: the embedded server records no schedule (its calling-thread runner) and drops a tick's event-less hop; the twin names both"]
+#[ignore = "G-ORBITAL-CORE-334: the embedded server steps an idle process's dispatch on the host's thread, never as a mailbox message, so nothing is recorded"]
 fn the_process_model_twin_plays_on_the_embedded_server_as_recorded() {
     let differences = play_server(&twin("process-model.twin.json"));
     assert!(differences.is_empty(), "the embedded server differs from the twin:\n{}", differences.join("\n"));
