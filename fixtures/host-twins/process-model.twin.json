@@ -427,6 +427,54 @@
           "status": 409
         },
         "schedule": []
+      },
+      "expectClient": {
+        "why": "EXEC-DIST-19: a refused client mounts again and retries once, so a host that plays through the client port answers the BUMP after the refusal",
+        "outcomes": [
+          {
+            "trait": "Count",
+            "event": "BUMP",
+            "from": "idle",
+            "to": "idle",
+            "fired": true,
+            "owner": "session",
+            "crossing": false
+          }
+        ],
+        "emitted": [
+          {
+            "event": "BUMPED",
+            "payload": {
+              "n": 3
+            }
+          }
+        ],
+        "rendered": [
+          {
+            "slot": "main",
+            "trait": "Count",
+            "content": {
+              "type": "stat-display",
+              "label": "Count",
+              "value": 3
+            }
+          }
+        ],
+        "refusal": {
+          "code": "SESSION_ENDED",
+          "status": 409
+        },
+        "states": {
+          "Count": "idle"
+        },
+        "schedule": [
+          {
+            "process": "session:v1",
+            "message": "dispatch",
+            "trait": "Count",
+            "event": "BUMP"
+          }
+        ]
       }
     },
     {
