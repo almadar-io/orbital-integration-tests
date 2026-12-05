@@ -365,7 +365,6 @@ const EXEC_RULES_PENDING: &[&str] = &[
     "EXEC-RENDER-5",   // toast slot UI: the web renderer
     "EXEC-EVAL-5",     // static argument typing: `orb validate`
     "EXEC-LANG-1",     // brackets are data: the orbital-lolo parser
-    "EXEC-CONC-3",     // keyed completions on real host threads: the native os host
     "EXEC-HTTP-1",     // the http driver is archived; the std http atom's twin parity proves it
     "EXEC-HTTP-4",     // the redis driver is archived; the std redis atom's twin parity proves it
     "EXEC-HTTP-5",     // the postgres driver is archived; the std postgres atom's twin parity proves it
