@@ -71,7 +71,6 @@ mod http1_listen_parity {
         let [_, payload, Value::Object(options)] = args else { return Err(failure("program/dispatch: an address, a payload and options".to_string())) };
         let text = |name: &str| options.get(name).and_then(Value::as_str).map(str::to_string).ok_or_else(|| failure(format!("program/dispatch: option {name}")));
         let (trait_name, event, client) = (text("targetTrait")?, text("event")?, text("clientId")?);
-        let _session = kernel.enter_session(&client);
         let start: DispatchStart = {
             let (trait_name, event, payload) = (trait_name.clone(), event.clone(), payload.clone());
             Box::new(move |t| t.start_dispatch(&trait_name, None, &event, payload, None, None))
