@@ -75,7 +75,7 @@ mod http1_listen_parity {
             let (trait_name, event, payload) = (trait_name.clone(), event.clone(), payload.clone());
             Box::new(move |t| t.start_dispatch(&trait_name, None, &event, payload, None, None))
         };
-        let outcomes = kernel.host_turn(Some(client.as_str())).post_dispatch(ViewerDispatch::new(None, None, None, start), PostTo::Viewer).wait().map_err(|e| failure(format!("{e:?}")))?;
+        let outcomes = kernel.host_turn(Some(client.as_str())).post_dispatch(ViewerDispatch::new(None, None, start), PostTo::Viewer).wait().map_err(|e| failure(format!("{e:?}")))?;
         let mut response = orbital_core::EventResponse::from_process_results(&outcomes, &trait_name, &event);
         kernel.stamp_emitted_sources(&mut response);
         if options.get("wire") == Some(&Value::Bool(true)) {
@@ -142,7 +142,6 @@ mod http1_listen_parity {
     struct Server {
         port: u16,
         kernel: Arc<RuntimeKernel>,
-        sink: Arc<KernelCompletionSink>,
         handles: Arc<OsHandles>,
         events: Arc<Mutex<Vec<(String, Json)>>>,
         errors: Arc<Mutex<Vec<String>>>,
@@ -195,8 +194,8 @@ mod http1_listen_parity {
                 })
             };
             let sink = Arc::new(KernelCompletionSink::new(kernel.clone(), answer, on_done));
-            handles.completions.set_sink(sink.clone());
-            let server = Server { port, kernel, sink, handles, events, errors };
+            handles.completions.set_sink(sink);
+            let server = Server { port, kernel, handles, events, errors };
             server.fire("Http1Listener", "LISTEN", json!({}));
             server.wait("HTTP1_LISTENING", 0);
             server
