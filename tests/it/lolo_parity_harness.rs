@@ -4,7 +4,8 @@ mod http1_listen_parity {
     use orbital_core::effects::Effect;
     use orbital_core::runtime::os_host::completion::{CompletionAnswerer, CompletionDone, KernelCompletionSink};
     use orbital_core::runtime::os_host::{answer_os, OsGrants, OsHandles, OsHost};
-    use orbital_core::runtime::resumable::{BlockingHost, CallSite, DispatchError, DispatchOutcomes, IoRequest, drive_blocking};
+    use orbital_core::runtime::kernel::viewer_dispatch::{DispatchStart, PostTo, ViewerDispatch};
+    use orbital_core::runtime::resumable::{BlockingHost, CallSite, DispatchError, DispatchOutcomes, IoRequest};
     use orbital_core::runtime::{EntitySource, InMemoryEntityCache, KernelConfig, RuntimeKernel};
     use orbital_core::{OrbitalSchema, RuntimeEnvironment, Value};
     use serde_json::{json, Value as Json};
@@ -65,15 +66,17 @@ mod http1_listen_parity {
     }
 
     /// A `program/dispatch` event request: the declared event runs in the session its `clientId` names, answered as the wire response.
-    fn client_session_dispatch(kernel: &RuntimeKernel, store: &dyn EntitySource, args: &[Value]) -> Result<Value, orbital_core::effects::executor::SubstrateFailure> {
+    fn client_session_dispatch(kernel: &RuntimeKernel, args: &[Value]) -> Result<Value, orbital_core::effects::executor::SubstrateFailure> {
         let failure = |message: String| orbital_core::effects::executor::SubstrateFailure { message, errors: Vec::new() };
         let [_, payload, Value::Object(options)] = args else { return Err(failure("program/dispatch: an address, a payload and options".to_string())) };
         let text = |name: &str| options.get(name).and_then(Value::as_str).map(str::to_string).ok_or_else(|| failure(format!("program/dispatch: option {name}")));
         let (trait_name, event, client) = (text("targetTrait")?, text("event")?, text("clientId")?);
         let _session = kernel.enter_session(&client);
-        let progress = kernel.host_turn(Some(client.as_str())).start_dispatch(&trait_name, None, &event, payload.clone(), None, None).map_err(|e| failure(format!("{e:?}")))?;
-        let host = |request: &IoRequest| BlockingHost { source: store, service: None, substrate: None }.answer(request);
-        let outcomes = drive_blocking(kernel, progress, &host).map_err(|e| failure(format!("{e:?}")))?;
+        let start: DispatchStart = {
+            let (trait_name, event, payload) = (trait_name.clone(), event.clone(), payload.clone());
+            Box::new(move |t| t.start_dispatch(&trait_name, None, &event, payload, None, None))
+        };
+        let outcomes = kernel.host_turn(Some(client.as_str())).post_dispatch(ViewerDispatch::new(None, None, None, start), PostTo::Viewer).wait().map_err(|e| failure(format!("{e:?}")))?;
         let mut response = orbital_core::EventResponse::from_process_results(&outcomes, &trait_name, &event);
         kernel.stamp_emitted_sources(&mut response);
         if options.get("wire") == Some(&Value::Bool(true)) {
@@ -173,10 +176,10 @@ mod http1_listen_parity {
                         orbital_core::runtime::os_host::completion::Completions::open_substrate_stream(&handles.completions, key, site, || orbital_core::runtime::os_host::completion::StreamPoll::Idle)
                     }
                     IoRequest::Substrate { op, args, key: Some(key), site: Some(site), .. } if op == "program/dispatch" => {
-                        let (kernel, store) = (kernel.clone(), store.clone());
+                        let kernel = kernel.clone();
                         let work = {
                             let args = args.clone();
-                            move || client_session_dispatch(&kernel, store.as_ref(), &args)
+                            move || client_session_dispatch(&kernel, &args)
                         };
                         orbital_core::runtime::os_host::completion::Completions::defer_substrate(&handles.completions, key, site, op, args, Box::new(work))
                     }
