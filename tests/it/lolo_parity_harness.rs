@@ -171,7 +171,7 @@ mod http1_listen_parity {
                         answer_os(Some(&OsHost { grants: &grants, handles: &handles, secrets: None }), request)
                     }
                     IoRequest::Substrate { op, key: Some(key), site: Some(site), .. } if op == "program/live" => {
-                        orbital_core::runtime::os_host::completion::Completions::open_substrate_stream(&handles.completions, key, site, || orbital_core::runtime::os_host::completion::StreamPoll::Idle)
+                        orbital_core::runtime::os_host::completion::Completions::open_substrate_stream(&handles.completions, key, site, || orbital_core::runtime::os_host::completion::StreamPoll::Waiting)
                     }
                     IoRequest::Substrate { op, args, key: Some(key), site: Some(site), .. } if op == "program/dispatch" => {
                         let kernel = kernel.clone();
