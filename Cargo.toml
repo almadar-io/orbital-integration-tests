@@ -2,7 +2,7 @@
 name = "orbital-integration-tests"
 version = "19.0.0"
 edition = "2021"
-license = "MIT"
+license = "FSL-1.1-ALv2"
 publish = false
 description = "Cross-crate tests that need the private compiler, the shared native-conformance suite or the template repos"
 
