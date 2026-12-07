@@ -6,15 +6,15 @@ app tb-fetched [
 orbital FetchOrbital {
   type Loaded = Event { data : [Item] } "Items finished loading."
 
-  entity Owner [runtime] {
-    id : string!
-    name : string = ""
-  }
-
   entity Item [runtime] {
     id : string!
     price : number = 0
     owner : Owner
+  }
+
+  entity Owner [runtime] {
+    id : string!
+    name : string = ""
   }
 
   trait Fetcher -> Item {

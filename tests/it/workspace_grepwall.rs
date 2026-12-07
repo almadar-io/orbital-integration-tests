@@ -304,6 +304,10 @@ const EXEC_DESIGN_RULES: &[(&str, &str)] = &[
 /// EXEC rules proven outside orbital-core: the test that proves each.
 const EXEC_RULES_PROVEN_ELSEWHERE: &[(&str, &str)] = &[
     (
+        "EXEC-FETCH-5",
+        "std cli/atoms/std-orb-lint-entity-access.lolo (spec/cli/lint-entity-access.replay.goldens.json); the kernel reads no access waiver",
+    ),
+    (
         "EXEC-GPU-7",
         "orbital-canvas crates/render/src/gpu/tests.rs (a_live_buffer_resolves_for_drawing_and_control_released_or_on_another_device_it_does_not)",
     ),
