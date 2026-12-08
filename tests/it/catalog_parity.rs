@@ -792,8 +792,9 @@ fn the_launchpad_behavior_deep_link_posts_the_catalog_listing_after_the_mount() 
     assert!(hops.contains(&(Some("BehaviorCatalogData".to_string()), "CATALOG_LOAD".to_string())), "{hops:?}");
 }
 
+/// P-071: the home page's `[client]` traits post their own loads as hops, but none reaches the catalog listing.
 #[test]
-fn control_the_launchpad_home_mount_posts_no_hop() {
+fn control_the_launchpad_home_mount_posts_no_catalog_listing() {
     let program = resolve(&workspace_root().join(LAUNCHPAD)).unwrap();
     let browser = orbital_core::embed::EmbeddedKernel::new(program, "c1").unwrap();
     let circuit = browser.page_circuit(None, Some("/")).unwrap();
@@ -801,7 +802,8 @@ fn control_the_launchpad_home_mount_posts_no_hop() {
     traits.extend(circuit.embedded.iter().filter(|t| !traits.contains(t)).cloned().collect::<Vec<_>>());
     let entered = browser.enter(Some("/"), "c1\u{0}/", traits).unwrap();
     let mounted = browser.dispatch_route_mount(Some("/"), &entered.seeds, None, orbital_core::Value::Null).unwrap();
-    assert!(mounted.hops.is_empty(), "{:?}", mounted.hops.iter().map(|h| (h.leg.target_trait.clone(), h.leg.event.clone())).collect::<Vec<_>>());
+    let hops: Vec<(Option<String>, String)> = mounted.hops.iter().map(|h| (h.leg.target_trait.clone(), h.leg.event.clone())).collect();
+    assert!(!hops.contains(&(Some("BehaviorCatalogData".to_string()), "CATALOG_LOAD".to_string())), "{hops:?}");
 }
 
 /// Diagnostic, run by hand: the launchpad's browser kernel mounting a behavior deep link, with the route params a

@@ -340,6 +340,10 @@ const EXEC_RULES_PROVEN_ELSEWHERE: &[(&str, &str)] = &[
         "retired 2026-10-31 (owner): @user is never null (EXEC-SEED-5)",
     ),
     (
+        "EXEC-DIST-3",
+        "retired 2026-12-08 (owner, P-071): the browser predicts nothing, so nothing rolls back",
+    ),
+    (
         "EXEC-SEED-5",
         "host twin: needs a host test outside orbital-core",
     ),
