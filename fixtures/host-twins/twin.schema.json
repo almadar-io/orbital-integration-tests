@@ -283,8 +283,8 @@
       "properties": {
         "process": {
           "type": "string",
-          "pattern": "^(program|session:.+|frame:.+|[^#:]+#.+)$",
-          "description": "The process, spelled as the .lolo kernel spells an owner: program, session:<viewer>, <trait>#<row> (a [shared] entity's row: <entity>#<row>), frame:<key>."
+          "pattern": "^(program|session:.+|store-call:.+|[^#:]+#.+)$",
+          "description": "The process, spelled as the .lolo kernel spells an owner: program, session:<viewer>, <trait>#<row> (a [shared] entity's row: <entity>#<row>), store-call:<key>."
         },
         "message": {
           "enum": [
