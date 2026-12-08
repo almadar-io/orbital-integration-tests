@@ -18,4 +18,5 @@ mod supervisor_host_effects;
 mod router_delivery;
 mod host_twins;
 mod host_ask_tables;
+mod renderer_pattern_tables;
 mod std_store_drivers;
