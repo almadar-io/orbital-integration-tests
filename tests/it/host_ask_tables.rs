@@ -38,6 +38,29 @@ fn every_shells_host_ask_table_lists_every_host_ask_once_under_its_own_host() {
     assert_eq!(hosts, ClientHost::ALL.to_vec(), "one table per client host");
 }
 
+fn declared_contracts() -> Vec<String> {
+    let spec = crates().join("../../packages/almadar-std/behaviors/lolo/spec/host/contracts.lolo");
+    let schema = orbital_lolo::lower_file(&spec).unwrap_or_else(|e| panic!("{}: {e:?}", spec.display()));
+    let expects: Vec<_> = schema.orbitals.iter().flat_map(|orbital| orbital.expects.iter().flatten().cloned()).collect();
+    let contracts = orbital_core::runtime::host_contract::HostContracts::from_expects(&expects, Default::default()).expect("the std contracts declare both events");
+    contracts.names().map(str::to_string).collect()
+}
+
+#[test]
+fn every_shells_table_lists_every_std_host_contract_once() {
+    let declared = declared_contracts();
+    assert!(declared.contains(&"ClipboardWrite".to_string()));
+    for (path, _) in tables() {
+        let table: HostAskTable = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(
+            table.is_current_contracts(&declared),
+            "{} does not list the std host contracts; write this contracts block:\n{}",
+            path.display(),
+            serde_json::to_string_pretty(&table.regenerated_contracts(&declared).contracts).unwrap()
+        );
+    }
+}
+
 #[test]
 fn control_a_table_missing_a_host_ask_is_not_current() {
     let asks = client_host_asks().expect("the operator table is installed");

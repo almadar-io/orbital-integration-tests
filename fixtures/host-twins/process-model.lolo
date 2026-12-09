@@ -35,7 +35,7 @@ orbital TwinOrbital {
     }
   }
 
-  trait Beat -> Pulse [program] {
+  trait Beat -> Pulse {
     initial: idle
 
     state idle {

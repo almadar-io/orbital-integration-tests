@@ -341,7 +341,7 @@ const EXEC_RULES_PROVEN_ELSEWHERE: &[(&str, &str)] = &[
     ),
     (
         "EXEC-DIST-3",
-        "retired 2026-12-08 (owner, P-071): the browser predicts nothing, so nothing rolls back",
+        "retired 2026-12-08 (owner, P-071): no optimistic commit, so nothing rolls back",
     ),
     (
         "EXEC-SEED-5",

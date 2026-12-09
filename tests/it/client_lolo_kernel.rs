@@ -76,9 +76,9 @@ fn std_kernel_client_attaches_to_the_browser_kernel_when_the_program_loads() {
 #[test]
 fn a_ui_event_through_the_lolo_kernel_in_the_browser_ends_where_native_ends() {
     let native = bumped_twice(false);
-    assert_eq!((native.0.as_str(), native.1.clone()), ("bumped", json!(2.0)), "control: natively Ui bumped twice");
+    assert_eq!((native.0.as_str(), native.1.clone()), ("bumped", json!(2)), "control: natively Ui bumped twice");
     let through = bumped_twice(true);
-    assert_eq!((through.0.as_str(), through.1.clone()), ("bumped", json!(2.0)), "the .lolo kernel ran both bumps");
+    assert_eq!((through.0.as_str(), through.1.clone()), ("bumped", json!(2)), "the .lolo kernel ran both bumps");
     let runs = serde_json::to_value(&through.2.snapshot_trait("ClientKernel", None).entity).unwrap()["runs"].clone();
     assert!(runs.as_f64().is_some_and(|n| n >= 2.0), "both dispatches went through ClientKernel: runs {runs}");
 }
