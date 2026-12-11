@@ -676,3 +676,77 @@ fn an_attribute_whose_name_starts_with_ignore_is_not_a_test_ignore() {
         vec![("f.rs::b".to_string(), true), ("f.rs::c".to_string(), false)]
     );
 }
+
+/// G-ORBITAL-CORE-206: a direct `serde_json` deserialize skips the kernel's depth bound; `json_value::from_json_*` is the
+/// one door. The files below are the sites that predate this wall: a count may fall, never rise, and no other file may call.
+#[test]
+fn no_new_direct_serde_json_deserialize_calls() {
+    const KNOWN: &[(&str, usize)] = &[
+        ("orbital-canvas/src/host/tests.rs", 2),
+        ("orbital-cli/src/commands/dev.rs", 1),
+        ("orbital-cli/src/commands/program_host.rs", 6),
+        ("orbital-compiler/src/phases/inline/page.rs", 2),
+        ("orbital-core/crates/base/src/contract/emit_contract.rs", 1),
+        ("orbital-core/crates/base/src/contract/inbound.rs", 2),
+        ("orbital-core/crates/base/src/program/def_refs.rs", 2),
+        ("orbital-core/crates/base/src/program/ir/types/tests.rs", 1),
+        ("orbital-core/crates/base/src/program/type_compat/compat_tests.rs", 1),
+        ("orbital-core/crates/base/src/wire/blobs.rs", 1),
+        ("orbital-core/crates/runtime/src/client/bridge.rs", 1),
+        ("orbital-core/crates/runtime/src/client/client_kernel/port_driver.rs", 2),
+        ("orbital-core/crates/runtime/src/client/client_kernel/tests.rs", 3),
+        ("orbital-core/crates/runtime/src/client/refusal.rs", 3),
+        ("orbital-core/crates/runtime/src/client/render_probe.rs", 1),
+        ("orbital-core/crates/runtime/src/effects/live_push.rs", 1),
+        ("orbital-core/crates/runtime/src/kernel/resumable/hosts.rs", 1),
+        ("orbital-core/crates/runtime/src/kernel/step_replay.rs", 2),
+        ("orbital-core/crates/runtime/src/kernel/trace_steps_tests.rs", 1),
+        ("orbital-core/crates/runtime/src/stores/entity_access.rs", 1),
+        ("orbital-core/crates/runtime/src/stores/store_driver.rs", 1),
+    ];
+    const ROOTS: &[&str] = &[
+        "orbital-core/crates/base/src",
+        "orbital-core/crates/eval/src",
+        "orbital-core/crates/runtime/src",
+        "orbital-lolo/src",
+        "orbital-compiler/src",
+        "orbital-cli/src",
+        "orbital-canvas/src",
+    ];
+    fn walk(dir: &Path, base: &Path, found: &mut Vec<(String, usize)>) {
+        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path, base, found);
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs")
+                && path.file_name().and_then(|n| n.to_str()) != Some("json_value.rs")
+            {
+                let text = fs::read_to_string(&path).unwrap_or_default();
+                let calls = ["str", "slice", "value"]
+                    .iter()
+                    .map(|k| text.matches(&format!("serde_json::from_{k}")).count())
+                    .sum::<usize>();
+                if calls > 0 {
+                    let rel = path.strip_prefix(base).unwrap().to_string_lossy().replace('\\', "/");
+                    found.push((rel, calls));
+                }
+            }
+        }
+    }
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("crates dir").to_path_buf();
+    let mut found = Vec::new();
+    for root in ROOTS {
+        walk(&crates.join(root), &crates, &mut found);
+    }
+    let mut bad = Vec::new();
+    for (file, calls) in &found {
+        match KNOWN.iter().find(|(f, _)| f == file) {
+            None => bad.push(format!("{file}: {calls} direct call(s), none allowed: use json_value::from_json_*")),
+            Some((_, allowed)) if calls > allowed => {
+                bad.push(format!("{file}: {calls} direct calls, {allowed} allowed: use json_value::from_json_*"))
+            }
+            Some(_) => {}
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}

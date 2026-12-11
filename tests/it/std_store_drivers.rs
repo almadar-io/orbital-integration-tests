@@ -40,7 +40,7 @@ fn kernel_over(atom: &str, driver_orbital: &str) -> Arc<RuntimeKernel> {
 
 #[test]
 fn every_std_store_driver_declares_capabilities_the_kernel_reads_and_wants_the_index_paths() {
-    for (atom, driver_orbital) in [("std-firestore", "FirestoreOrbital"), ("std-couchdb", "CouchdbOrbital")] {
+    for (atom, driver_orbital) in [("std-firestore", "FirestoreOrbital"), ("std-couchdb", "CouchdbOrbital"), ("std-row-store-postgres", "RowStorePostgresOrbital")] {
         let capabilities = kernel_over(atom, driver_orbital)
             .query_capabilities("Ticket")
             .unwrap_or_else(|| panic!("{atom}: the kernel read no queryCapabilities from the driver's RowStoreDriver trait"));
