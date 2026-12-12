@@ -48,13 +48,31 @@ fn resolved(path: &Path, options: &GenerateOptions) -> orbital_core::OrbitalSche
     orbital_compiler::phases::resolve_compiled_program_with_path(schema, &options.compiler, Some(path)).expect("resolve")
 }
 
+/// The sheet Rust's own generator paints for `schema`'s declared themes: the oracle a compile's `std-theme-boot` sheet equals.
+fn oracle_sheet(schema: &orbital_core::OrbitalSchema) -> orbital_core::runtime::theme::ThemeSheet {
+    let declared = orbital_core::runtime::theme::program_theme_definitions(schema, orbital_core::runtime::theme::ThemePresets::installed());
+    let definitions = orbital_core::runtime::theme::program_themes(&declared);
+    orbital_core::runtime::theme::ThemeSheet {
+        css: orbital_core::runtime::theme::program_themes_css(&declared),
+        files: orbital_core::runtime::theme::theme_font_files(&definitions),
+        blocks: definitions
+            .iter()
+            .map(|t| orbital_core::runtime::theme::ThemeBlock { name: t.name.clone(), css: orbital_core::runtime::theme::generate_theme_css(t) })
+            .collect(),
+        themes: definitions.iter().map(|t| t.name.clone()).collect(),
+        definitions,
+    }
+}
+
 /// Today's linked `orb compile` branch for `shell`, verbatim.
 fn in_process(shell: &str, path: &Path, out: &Path) -> Result<(), String> {
     let options = options();
     let e = |e: GenerateError| e.to_string();
     match shell {
         "typescript" => {
-            let backend = TypeScriptBackend { browser_schema: Some(resolved(path, &options)), ..TypeScriptBackend::default() };
+            let schema = resolved(path, &options);
+            let theme_sheet = Some(oracle_sheet(&schema));
+            let backend = TypeScriptBackend { browser_schema: Some(schema), theme_sheet, ..TypeScriptBackend::default() };
             generate_from_file_with_source(path, path, out, &express_shell(), &backend, &options).map_err(e)?;
         }
         "chrome" => {
@@ -62,7 +80,8 @@ fn in_process(shell: &str, path: &Path, out: &Path) -> Result<(), String> {
             let runtimes = options.compiler.service_runtimes.clone().unwrap_or_else(|| orbital_core::language::registry::baked_service_registry().runtimes.clone());
             let program = orbital_shell_chrome::check_program(&serde_json::to_value(&resolved).unwrap(), &runtimes)
                 .map_err(|errors| errors.iter().map(|e| e.to_string()).collect::<Vec<_>>().join("\n"))?;
-            let backend = orbital_shell_chrome::ChromeBackend::new(resolved, program);
+            let themes = oracle_sheet(&resolved);
+            let backend = orbital_shell_chrome::ChromeBackend::new(resolved, program, themes);
             generate_from_file_with_source(path, path, out, &orbital_shell_chrome::ChromeShell::new(), &backend, &options).map_err(e)?;
         }
         other => panic!("no linked branch for {other}"),
@@ -84,6 +103,7 @@ fn through_program(shell: &str, path: &Path, out: &Path) -> Result<(), String> {
     let options = options();
     let program = program(shell);
     let resolved = program.describe().needs_resolved.then(|| resolved(path, &options));
+    let sheet = serde_json::to_value(oracle_sheet(&self::resolved(path, &options))).unwrap();
     generate_from_file_with_source_using(path, path, out, &options, |module, out| {
         let request = GenerateRequest {
             ir_version: IR_VERSION,
@@ -98,7 +118,7 @@ fn through_program(shell: &str, path: &Path, out: &Path) -> Result<(), String> {
                 mode: options.mode,
                 service_runtimes: options.compiler.service_runtimes.clone(),
             },
-            options: BTreeMap::new(),
+            options: BTreeMap::from([(orbital_core::runtime::theme::THEME_SHEET_OPTION.to_string(), sheet.clone())]),
         };
         let wire: GenerateRequest = orbital_core::json_value::from_json_str(&serde_json::to_string(&request).unwrap()).unwrap();
         match handle(program.as_ref(), &wire, out) {
