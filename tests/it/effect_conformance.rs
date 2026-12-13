@@ -17,13 +17,8 @@ const NATIVE_AUDIO: &str = include_str!("../../../orbital-shell-rust/renderers/d
 
 // G-CROSS-1183 (K6): operators the table declares that a host has no handler for.
 const PINNED: &[(&str, &str)] = &[
-    ("fetch-stream", "kernel"),
+    // notify is L1 sugar lowered to a toast before the kernel
     ("notify", "kernel"),
-    ("oauth-authorize", "kernel"),
-    ("oauth-connection-forget", "kernel"),
-    ("oauth-connection-status", "kernel"),
-    ("send-server", "native"),
-    ("send-server", "web"),
 ];
 
 /// The parser gives `Custom` for a head it has no variant for; a known head with no operands is its variant or refused.
