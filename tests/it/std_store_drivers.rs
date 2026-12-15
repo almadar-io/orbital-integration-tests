@@ -18,12 +18,11 @@ fn bound_to(atom: &str, driver_orbital: &str) -> OrbitalSchema {
         .unwrap_or_else(|e| panic!("{atom} resolves: {e}"))
         .0;
     let mut program = serde_json::to_value(&resolved).unwrap();
-    let waiver = "test fixture: access is not under test";
     program["orbitals"].as_array_mut().unwrap().push(json!({
         "name": "Tickets", "pages": [], "traits": [],
         "entity": {
             "name": "Ticket", "persistence": "persistent", "store": driver_orbital,
-            "access_waivers": { "read": waiver, "create": waiver, "update": waiver, "delete": waiver },
+            "read_policy": true, "create_policy": true, "update_policy": true, "delete_policy": true,
             "fields": [{ "name": "id", "type": "string" }, { "name": "status", "type": "string" }],
             "indexes": [{ "fields": ["status"] }]
         }
