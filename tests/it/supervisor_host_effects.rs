@@ -3,6 +3,7 @@
 
 #[cfg(unix)]
 mod supervisor_host_effects {
+    use orbital_core::runtime::kernel::TurnSteps;
     use orbital_core::effects::Effect;
     use orbital_core::RuntimeEnvironment;
     use orbital_core::schema::{SExpression, TraitReference};

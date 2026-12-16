@@ -1,6 +1,7 @@
 // Parity for `std-http1.lolo` against the retired `http/listen` + `http/respond` host operators: RECORDED is what
 // the operators delivered and wrote for each case (captured from a twin run before they were deleted, 2026-10-20).
 mod http1_listen_parity {
+    use orbital_core::runtime::kernel::TurnSteps;
     use orbital_core::effects::Effect;
     use orbital_core::runtime::os_host::completion::{CompletionAnswerer, CompletionDone, KernelCompletionSink};
     use orbital_core::runtime::os_host::{answer_os, OsGrants, OsHandles, OsHost};
@@ -644,6 +645,7 @@ mod http1_listen_parity {
 }
 
 mod machine_parity {
+    use orbital_core::runtime::kernel::TurnSteps;
     use orbital_core::effects::Effect;
     use orbital_core::runtime::resumable::{drive_blocking, BlockingHost, IoRequest};
     use orbital_core::runtime::{EntitySource, InMemoryEntityCache, KernelConfig, RuntimeKernel};
@@ -1319,6 +1321,7 @@ mod orbital_ref_closure_findings {
 // accepted program in `fixtures/typed-boundaries` is driven on the kernel with payloads generated from the declared
 // payload schema; a refused dispatch, a failed effect or an effect error is a disagreement between validate and the kernel.
 mod typed_boundary_differential {
+    use orbital_core::runtime::kernel::TurnSteps;
     use orbital_core::runtime::resumable::{drive_blocking, BlockingHost, IoRequest};
     use orbital_core::runtime::{EntitySource, InMemoryEntityCache, KernelConfig, RuntimeKernel};
     use orbital_core::{OrbitalSchema, RuntimeEnvironment, Value};
