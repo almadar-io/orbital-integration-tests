@@ -1,7 +1,7 @@
 //! The launchpad catalog opens a behavior as a guest (`program/open`); `orb serve` registers it on a host and mounts its
 //! pages. This sweep runs both in one process for each behavior of `CATALOG_PARITY_LIST` and prints one JSON line per
 //! divergence of what the page paints, the rows its traits hold, and what a mount or a painted control's event emits and
-//! moves. Nothing is written to disk and no server, port or browser is started.
+//! moves. Nothing is written to disk and no server, port or browser is started. It composes no seeder: mock rows are no longer written per page (G-CROSS-1216).
 //!
 //! `CATALOG_PARITY_LIST`  newline list of absolute `.lolo` / resolved `.orb` paths (unset: the test is skipped)
 //! `CATALOG_PARITY_SHARD` `i/n`: this process takes the behaviors whose index modulo `n` is `i`
@@ -20,14 +20,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 const BEHAVIOR_BUDGET: Duration = Duration::from_secs(600);
-const COMPOSE_NOW: &str = "1970-01-01T00:00:00.000Z";
-const SEED_MARKS: &str = "mock_seed_marks";
-const SEED_BEHAVIOR: &str = "std/behaviors/std-mock-page-seed";
 const GUEST_PLACEHOLDER: &str = "<guest>";
 const FIRING_KINDS: [&str; 3] = ["event", "event-list", "event-map"];
 const LAUNCHPAD: &str = "packages/almadar-std/behaviors/lolo/dev/organisms/std-launchpad.lolo";
 const GUEST_SESSION_TRAIT: &str = "GuestSession";
-const SEEDER_TRAIT: &str = "MockDataMockSeed";
 
 /// The directory `orb` runs from in the monorepo (its working directory), where package discovery starts.
 fn workspace_root() -> PathBuf {
@@ -48,30 +44,12 @@ fn compiler_options() -> Result<orbital_compiler::CompilerOptions, String> {
     Ok(compiler)
 }
 
-/// What `program/compose` loads a `uses` from: the behavior the loader resolves, as orb's `behavior/source` reads it.
-fn source_of(spec: &str) -> Result<orbital_core::Value, String> {
-    use orbital_compiler::loader::{ExternalOrbitalLoader, ImportChain, LoaderConfig};
-    let mut loader = ExternalOrbitalLoader::new(LoaderConfig { base_path: workspace_root(), packages: packages()?, ..Default::default() });
-    let loaded = loader.load(spec, None, &mut ImportChain::new()).map_err(|e| format!("behavior/source: cannot resolve `{spec}`: {e}"))?;
-    let value = serde_json::to_value(&loaded.schema).map_err(|e| e.to_string())?;
-    value_of(value)
-}
-
 fn resolve(path: &Path) -> Result<OrbitalSchema, String> {
     let compiler = compiler_options()?;
     let schema = orbital_compiler::phases::parse_file(path).map_err(|e| format!("parse {}: {e:?}", path.display()))?;
     orbital_compiler::phases::resolve_compiled_program_with_path(schema, &compiler, Some(path)).map_err(|e| format!("resolve {}: {e:?}", path.display()))
 }
 
-/// `std/behaviors/std-mock-page-seed` resolved, as the catalog's `behavior/resolve` and serve's `program/read` resolve it.
-fn seed_program() -> Result<Json, String> {
-    use orbital_compiler::loader::{ExternalOrbitalLoader, ImportChain, LoaderConfig};
-    let mut loader = ExternalOrbitalLoader::new(LoaderConfig { base_path: workspace_root(), packages: packages()?, ..Default::default() });
-    let loaded = loader.load(SEED_BEHAVIOR, None, &mut ImportChain::new()).map_err(|e| format!("cannot resolve `{SEED_BEHAVIOR}`: {e}"))?;
-    serde_json::to_value(resolve(&loaded.source_path)?).map_err(|e| e.to_string())
-}
-
-/// What the catalog's guest session may hand a guest: its orbital's grants with the launchpad's app level (EXEC-GRANTS-2).
 fn launchpad_guest_grants() -> Result<Json, String> {
     let launchpad = resolve(&workspace_root().join(LAUNCHPAD))?;
     let orbital = launchpad
@@ -84,21 +62,8 @@ fn launchpad_guest_grants() -> Result<Json, String> {
     serde_json::to_value(held).map_err(|e| e.to_string())
 }
 
-fn holds_seed_marks(program: &Json) -> bool {
-    let items = |value: &Json, key: &str| value.get(key).and_then(Json::as_array).cloned().unwrap_or_default();
-    items(program, "orbitals")
-        .iter()
-        .any(|orbital| items(orbital, "auxiliaryEntities").iter().any(|entity| entity.get("collection").and_then(Json::as_str) == Some(SEED_MARKS)))
-}
-
 fn value_of(json: Json) -> Result<orbital_core::Value, String> {
     orbital_core::json_value::from_json_value(&json).map_err(|e| e.to_string())
-}
-
-fn compose_with_seed(program: &OrbitalSchema, seed: &Json) -> Result<OrbitalSchema, String> {
-    let programs = vec![value_of(serde_json::to_value(program).map_err(|e| e.to_string())?)?, value_of(seed.clone())?];
-    let composed = orbital_compiler::composition::compose_programs(programs, &program.name, None, None, None, COMPOSE_NOW, &source_of)?;
-    orbital_core::json_value::from_json_value(&orbital_core::json_value::value_to_json(&composed)).map_err(|e| e.to_string())
 }
 
 #[derive(Clone, PartialEq)]
@@ -264,32 +229,6 @@ fn served_open(schema: &OrbitalSchema, source: &Path, route: &str) -> Result<Ser
         orbital_by_trait: circuit.orbital_by_trait,
         host,
     })
-}
-
-/// Each store the mock seeder minted rows for that holds none after the mount: `(collection, minted, stored)`.
-fn unwritten_seed(served: &Served, program: &Json) -> Vec<(String, usize, usize)> {
-    let seeder = served.host.kernel().program_turn().snapshot_trait(SEEDER_TRAIT, Some(RUN_ENTITY));
-    let entity = orbital_core::json_value::value_to_json(&seeder.entity);
-    let Some(stores) = entity.get("dsStores").and_then(Json::as_object) else { return Vec::new() };
-    let mut entity_of: BTreeMap<String, String> = BTreeMap::new();
-    for orbital in program["orbitals"].as_array().into_iter().flatten() {
-        let owned = std::iter::once(&orbital["entity"]).chain(orbital["auxiliaryEntities"].as_array().into_iter().flatten());
-        for e in owned {
-            if let (Some(name), Some(collection)) = (e["name"].as_str(), e["collection"].as_str()) {
-                entity_of.insert(collection.to_string(), name.to_string());
-            }
-        }
-    }
-    let source = served.host.kernel().entity_source();
-    stores
-        .iter()
-        .filter_map(|(collection, rows)| {
-            let minted = rows.as_array().map_or(0, Vec::len);
-            let name = entity_of.get(collection)?;
-            let stored = source.list(name).map(|r| r.len()).unwrap_or(0);
-            (minted > 0 && stored == 0).then(|| (collection.clone(), minted, stored))
-        })
-        .collect()
 }
 
 fn served_event(served: &Served, trait_name: &str, event: &str) -> Result<Capture, String> {
@@ -509,32 +448,12 @@ fn route_pages(program: &Json) -> Vec<(String, String)> {
     pages
 }
 
-fn sweep_behavior(path: &Path, seed: &Result<Json, String>, grants: &Json) -> (Vec<Json>, Vec<Json>) {
+fn sweep_behavior(path: &Path, grants: &Json) -> (Vec<Json>, Vec<Json>) {
     let mut sweep = Sweep { behavior: path.display().to_string(), handle: String::new(), findings: Vec::new(), notes: Vec::new() };
     let program = match resolve(path) {
         Ok(program) => program,
         Err(e) => {
             sweep.finding("", "resolve", "open-failed", json!({ "error": e }), json!({ "error": e }));
-            return (sweep.findings, sweep.notes);
-        }
-    };
-    let program = match serde_json::to_value(&program) {
-        Ok(json) if holds_seed_marks(&json) => program,
-        Ok(_) => match seed {
-            Ok(seed) => match compose_with_seed(&program, seed) {
-                Ok(composed) => composed,
-                Err(e) => {
-                    sweep.finding("", "compose", "compose-unavailable", json!({ "error": e }), json!({ "error": e }));
-                    return (sweep.findings, sweep.notes);
-                }
-            },
-            Err(e) => {
-                sweep.finding("", "compose", "compose-unavailable", json!({ "error": e }), json!({ "error": e }));
-                return (sweep.findings, sweep.notes);
-            }
-        },
-        Err(e) => {
-            sweep.finding("", "resolve", "open-failed", json!({ "error": e.to_string() }), json!({ "error": e.to_string() }));
             return (sweep.findings, sweep.notes);
         }
     };
@@ -578,21 +497,6 @@ fn sweep_behavior(path: &Path, seed: &Result<Json, String>, grants: &Json) -> (V
             guest.as_ref().map(|g| g.capture.clone()).map_err(String::clone),
         );
         sweep.compare(&page, "mount", &served_mount, &guest_mount);
-        // Parity hides a seed that fails the same way on both sides, so a failed seed is its own finding.
-        for (side, capture) in [("served", &served_mount), ("guest", &guest_mount)] {
-            let failed: Vec<Json> = capture
-                .as_ref()
-                .map(|c| c.emitted.as_array().into_iter().flatten().filter(|e| e["event"] == "DATASET_FAILED").cloned().collect())
-                .unwrap_or_default();
-            if !failed.is_empty() {
-                sweep.findings.push(json!({ "behavior": sweep.behavior, "page": page, "step": "mount", "kind": "seed-failed", "side": side, "both": failed }));
-            }
-        }
-        if let Ok(served) = &served {
-            for (collection, minted, stored) in unwritten_seed(served, &program_json) {
-                sweep.findings.push(json!({ "behavior": sweep.behavior, "page": page, "step": "mount", "kind": "seed-not-written", "both": { "collection": collection, "minted": minted, "stored": stored } }));
-            }
-        }
         let (Ok(served), Ok(guest)) = (served, guest) else { continue };
         sweep.handle = guest.handle.clone();
         sweep.compare_rows(&page, "mount", &served_rows(&served), &guest_rows(&guest, &served));
@@ -622,11 +526,11 @@ fn shard() -> Result<(usize, usize), String> {
     Ok((i, n))
 }
 
-fn sweep_in_thread(path: PathBuf, seed: Result<Json, String>, grants: Json) -> (Vec<Json>, Vec<Json>) {
+fn sweep_in_thread(path: PathBuf, grants: Json) -> (Vec<Json>, Vec<Json>) {
     let name = path.display().to_string();
     let (tx, rx) = std::sync::mpsc::channel();
     let spawned = std::thread::Builder::new().name("catalog-parity".to_string()).stack_size(128 * 1024 * 1024).spawn(move || {
-        let _ = tx.send(sweep_behavior(&path, &seed, &grants));
+        let _ = tx.send(sweep_behavior(&path, &grants));
     });
     let failure = |step: &str, why: String| {
         (vec![json!({ "behavior": name, "page": "", "step": step, "kind": "open-failed", "served": { "error": why }, "guest": { "error": why } })], Vec::new())
@@ -651,7 +555,6 @@ fn the_catalog_guest_open_matches_the_served_registration() {
     let (index, count) = shard().unwrap_or_else(|e| panic!("{e}"));
     let text = std::fs::read_to_string(&list).unwrap_or_else(|e| panic!("CATALOG_PARITY_LIST {list}: {e}"));
     let paths: Vec<PathBuf> = text.lines().map(str::trim).filter(|l| !l.is_empty()).map(PathBuf::from).enumerate().filter(|(i, _)| i % count == index).map(|(_, p)| p).collect();
-    let seed = seed_program();
     let grants = match std::env::var("CATALOG_PARITY_GRANTS") {
         Ok(file) => match std::fs::read_to_string(&file) {
             Ok(text) => orbital_core::json_value::from_json_str(&text).unwrap_or_else(|e| panic!("CATALOG_PARITY_GRANTS {file}: {e}")),
@@ -665,7 +568,7 @@ fn the_catalog_guest_open_matches_the_served_registration() {
     };
     let (mut findings, mut notes) = (Vec::new(), Vec::new());
     for path in paths {
-        let (f, n) = sweep_in_thread(path, seed.clone(), grants.clone());
+        let (f, n) = sweep_in_thread(path, grants.clone());
         findings.extend(f);
         notes.extend(n);
     }
@@ -863,257 +766,6 @@ fn launchpad_behavior_deep_link_mount() {
         let data = host.kernel().program_turn().snapshot_trait("BehaviorCatalogData", Some(RUN_ENTITY));
         let entity = orbital_core::json_value::value_to_json(&data.entity);
         eprintln!("served BehaviorCatalogData after +{wait}s: state {:?} entries {} error {}", data.state, entity["entries"].as_array().map_or(0, Vec::len), entity["error"]);
-    }
-}
-
-/// Diagnostic, run by hand: opens each behavior of `CATALOG_SEED_PROBE` (comma-separated `.lolo` paths) as the catalog
-/// does, on its first route page, and prints how many rows each entity holds after the mount.
-#[test]
-#[ignore = "tool: prints the rows each entity of the CATALOG_SEED_PROBE behaviors holds after mount"]
-fn catalog_guest_seeded_rows() {
-    orbital_core::logging::init();
-    let grants = launchpad_guest_grants().unwrap();
-    let seed = seed_program().unwrap();
-    for path in std::env::var("CATALOG_SEED_PROBE").unwrap().split(',') {
-        let path = Path::new(path.trim());
-        let program = resolve(path).unwrap();
-        let json = serde_json::to_value(&program).unwrap();
-        let marks = holds_seed_marks(&json);
-        let composed = if marks || std::env::var("CATALOG_NO_SEED").is_ok() { program } else { compose_with_seed(&program, &seed).unwrap() };
-        let program_json = serde_json::to_value(&composed).unwrap();
-        if std::env::var("CATALOG_PUSH_FIELDS").is_ok() {
-            for o2 in program_json["orbitals"].as_array().into_iter().flatten() {
-                for e in std::iter::once(&o2["entity"]).chain(o2["auxiliaryEntities"].as_array().into_iter().flatten()) {
-                    if e["name"].as_str().is_some_and(|n| n.contains("PushSubscription")) {
-                        eprintln!("  entity {} collection {} persistence {} createdAt {}", e["name"], e["collection"], e["persistence"], e["fields"].as_array().into_iter().flatten().find(|f| f["name"] == "createdAt").unwrap_or(&Json::Null));
-                    }
-                }
-            }
-        }
-        if let Ok(names) = std::env::var("CATALOG_EMBEDS") {
-            for o in program_json["orbitals"].as_array().into_iter().flatten() {
-                for t in o["traits"].as_array().into_iter().flatten().filter(|t| names.split(',').any(|n| t["name"] == n)) {
-                    eprintln!("  trait {} id {} traitEmbedIds {}", t["name"], t["id"], t["traitEmbedIds"]);
-                }
-            }
-        }
-        let pages = route_pages(&program_json);
-        let Some((name, route)) = pages.first().cloned() else { eprintln!("{}: no route page", path.display()); continue };
-        let opener = Opener::new(&grants).unwrap();
-        let integrations = std::env::var("CATALOG_INTEGRATIONS").unwrap_or_else(|_| "live".to_string());
-        let opened = opener.run("OPEN", json!({ "program": program_json, "route": route, "integrations": integrations }));
-        eprintln!("== {} (declares marks: {marks}) page {name} {route}: open {}", path.display(), if opened.is_ok() { "ok".to_string() } else { format!("{opened:?}") });
-        if let Ok(answer) = &opened {
-            let seeder_moves: Vec<String> = answer["outcomes"].as_array().into_iter().flatten().filter(|o| o["trait"] == SEEDER_TRAIT).map(|o| format!("{}{}", o["event"].as_str().unwrap_or(""), if o["fired"] == true { "" } else { "(not fired)" })).collect();
-            if let Ok(watch) = std::env::var("CATALOG_WATCH") {
-                for o in program_json["orbitals"].as_array().into_iter().flatten() {
-                    for t in o["traits"].as_array().into_iter().flatten().filter(|t| t["name"] == watch.as_str()) {
-                        eprintln!("  resolved {watch} listens {} events {}", t["listens"], t["stateMachine"]["events"].to_string().chars().take(400).collect::<String>());
-                    }
-                    for t in o["traits"].as_array().into_iter().flatten().filter(|t| t["name"] == "HomeFigureFetcher") {
-                        eprintln!("  resolved HomeFigureFetcher id {} emitIds {}", t["id"], t["emitIds"]);
-                    }
-                }
-                let seen: Vec<String> = answer["outcomes"].as_array().into_iter().flatten().filter(|o| o["trait"] == watch.as_str()).map(|o| format!("{}:{}->{}{}", o["event"].as_str().unwrap_or(""), o["from"].as_str().unwrap_or(""), o["to"].as_str().unwrap_or(""), if o["fired"] == true { "" } else { "(not fired)" })).collect();
-                eprintln!("  open outcomes of {watch}: {seen:?}");
-            }
-            let n = seeder_moves.len();
-            eprintln!("  seeder moves ({n}): ...{:?}", &seeder_moves[n.saturating_sub(12)..]);
-            for e in answer["emitted"].as_array().into_iter().flatten() {
-                let ev = e["event"].as_str().unwrap_or("");
-                if ev.contains("FAIL") || ev.contains("REFUSED") || ev.starts_with("DATASET") || ev.starts_with("PERSONA") {
-                    eprintln!("  emitted {ev}: {}", e["payload"].to_string().chars().take(300).collect::<String>());
-                }
-            }
-        }
-        if let Ok(address) = std::env::var("CATALOG_CALL") {
-            let call_payload: Json = std::env::var("CATALOG_CALL_PAYLOAD").ok().and_then(|p| orbital_core::json_value::from_json_str(&p).ok()).unwrap_or_else(|| json!({}));
-            match opener.run("CALL", json!({ "address": address, "payload": call_payload })) {
-                Ok(a) => {
-                    let moves: Vec<String> = a["outcomes"].as_array().into_iter().flatten().map(|o| format!("{}.{}{}", o["trait"].as_str().unwrap_or(""), o["event"].as_str().unwrap_or(""), if o["fired"] == true { "" } else { "(not fired)" })).collect();
-                    eprintln!("  call moves {moves:?}");
-                    eprintln!("  call emitted {}", a["emitted"].to_string().chars().take(900).collect::<String>());
-                    for e in a["emitted"].as_array().into_iter().flatten() {
-                        eprintln!("  call emitted {} keys {:?} totalCount {}", e["event"], e["payload"].as_object().map(|o| o.keys().cloned().collect::<Vec<_>>()), e["payload"]["totalCount"]);
-                    }
-                }
-                Err(e) => eprintln!("  call refused: {e}"),
-            }
-        }
-        if let Ok(ops) = std::env::var("CATALOG_WRITE_OPS") {
-            let ops: Json = orbital_core::json_value::from_json_str(&ops).unwrap();
-            match opener.run("CALL", json!({ "address": format!("{SEEDER_TRAIT}.DS_WRITE_CHUNK"), "payload": { "ops": ops } })) {
-                Ok(a) => eprintln!("  write emitted {}", a["emitted"].to_string().chars().take(1200).collect::<String>()),
-                Err(e) => eprintln!("  write refused: {e}"),
-            }
-        }
-        if let Ok(address) = std::env::var("CATALOG_TICK_STREAM") {
-            let started = opener.run("LIVE", json!({}));
-            eprintln!("  live: {}", started.as_ref().map(|a| a.to_string()).unwrap_or_else(|e| e.clone()).chars().take(300).collect::<String>());
-            if std::env::var("CATALOG_TICK_REMOUNT").is_ok() {
-                let remounted = opener.run("NAVIGATE", json!({ "route": "/", "remount": true }));
-                eprintln!("  remount: {}", remounted.as_ref().map(|a| a["page"].to_string()).unwrap_or_else(|e| e.clone()).chars().take(200).collect::<String>());
-            }
-            let called = opener.run("CALL", json!({ "address": address, "payload": {} }));
-            eprintln!("  call {address}: {}", called.as_ref().map(|a| a["outcomes"].to_string()).unwrap_or_else(|e| e.clone()).chars().take(600).collect::<String>());
-            std::thread::sleep(Duration::from_secs(3));
-            let entity = orbital_core::json_value::value_to_json(&opener.host.kernel().program_turn().snapshot_trait("Opener", Some(RUN_ENTITY)).entity);
-            let ticks = entity["ticks"].as_array().cloned().unwrap_or_default();
-            eprintln!("  tick items after 3s: {}", ticks.len());
-            let painting: Vec<&Json> = ticks.iter().filter(|t| t["rendered"].as_array().is_some_and(|r| !r.is_empty())).collect();
-            eprintln!("  items that painted: {}", painting.len());
-            for t in painting.iter().take(3) {
-                let painted: Vec<String> = t["rendered"].as_array().into_iter().flatten().map(|p| format!("{}: {}", p["trait"].as_str().unwrap_or(""), p["content"].to_string().chars().take(160).collect::<String>())).collect();
-                eprintln!("    painted {painted:?}");
-            }
-            let executed: usize = ticks.iter().filter(|t| t["outcomes"].as_array().into_iter().flatten().any(|o| o["fired"] == true)).count();
-            eprintln!("  items with a fired outcome: {executed}");
-            for t in ticks.iter().take(3) {
-                let traits: Vec<String> = t["outcomes"].as_array().into_iter().flatten().map(|o| format!("{}.{}", o["trait"].as_str().unwrap_or(""), o["event"].as_str().unwrap_or(""))).collect();
-                let painted: Vec<&str> = t["rendered"].as_array().into_iter().flatten().filter_map(|p| p["trait"].as_str()).collect();
-                eprintln!("    moved {traits:?} painted {painted:?}");
-            }
-            eprintln!("  failed: {}", entity["failed"]);
-        }
-        if let Ok(spec) = std::env::var("CATALOG_ACT_AS_FIRST") {
-            let (address, persona) = spec.split_once('=').unwrap();
-            match opener.run("CALL", json!({ "address": address, "payload": { "persona": persona } })) {
-                Ok(a) => eprintln!("  act-as-first emitted {}", a["emitted"].to_string().chars().take(300).collect::<String>()),
-                Err(e) => eprintln!("  act-as-first refused: {e}"),
-            }
-        }
-        if std::env::var("CATALOG_REMOUNT_FIRST").is_ok() {
-            match opener.run("NAVIGATE", json!({ "route": route, "remount": true })) {
-                Ok(_) => eprintln!("  remounted {route}"),
-                Err(e) => eprintln!("  remount refused: {e}"),
-            }
-            if let Ok(answer) = opener.run("INPUTS", json!({ "orbital": "MockData" })) {
-                for t in answer.pointer("/state/traits").and_then(Json::as_array).into_iter().flatten().filter(|t| t["trait"] == SEEDER_TRAIT) {
-                    let e = &t["entity"];
-                    eprintln!("  after remount: active {} error {} marked {} idRows {} entities {}", e["dsActive"], e["dsError"], e["dsMarked"].as_array().map_or(0, Vec::len), e["dsIdRows"].as_array().map_or(0, Vec::len), e["dsEntities"]);
-                }
-            }
-        }
-        for route in std::env::var("CATALOG_NAVIGATE").ok().into_iter().flat_map(|routes| routes.split(',').map(str::to_string).collect::<Vec<_>>()) {
-            let started = std::time::Instant::now();
-            match opener.run("NAVIGATE", json!({ "route": route })) {
-                Ok(a) => {
-                    let rendered = a["rendered"].as_array().map_or(0, Vec::len);
-                    eprintln!("  navigate {route}: {:?} route {} page {} rendered {rendered} bytes {} outcomes {}", started.elapsed(), a["route"], a["page"], a.to_string().len(), a["outcomes"].as_array().map_or(0, Vec::len));
-                    eprintln!("  navigate parts {:?}", a.as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), v.to_string().len())).collect::<Vec<_>>()));
-                    let mut moves: Vec<(usize, String)> = a["outcomes"].as_array().into_iter().flatten().map(|o| (o.to_string().len(), format!("{}.{} keys {:?}", o["trait"].as_str().unwrap_or("?"), o["event"].as_str().unwrap_or("?"), o.as_object().map(|m| m.iter().map(|(k, v)| (k.clone(), v.to_string().len())).filter(|(_, n)| *n > 10_000).collect::<Vec<_>>())))).collect();
-                    moves.sort_by(|x, y| y.0.cmp(&x.0));
-                    eprintln!("  largest outcomes {:?}", &moves[..moves.len().min(8)]);
-                    if let Ok(file) = std::env::var("CATALOG_DUMP_RENDERED") {
-                        std::fs::write(&file, a["rendered"].to_string()).unwrap();
-                    }
-                    if let Ok(dump) = std::env::var("CATALOG_DUMP_PAINT") {
-                        for p in a["rendered"].as_array().into_iter().flatten().filter(|p| p["trait"] == dump.as_str()) {
-                            eprintln!("  paint {dump}: {p}");
-                        }
-                    }
-                    let big: Vec<(String, usize)> = a["emitted"].as_array().into_iter().flatten().map(|e| (e["event"].as_str().unwrap_or("?").to_string(), e.to_string().len())).filter(|(_, n)| *n > 100_000).collect();
-                    eprintln!("  big emits ({}) {big:?}", big.len());
-                    for e in a["emitted"].as_array().into_iter().flatten().filter(|e| e.to_string().len() > 100_000).take(2) {
-                        eprintln!("  big emit keys {:?} source {:?}", e.as_object().map(|o| o.keys().cloned().collect::<Vec<_>>()), e.get("source").or(e.get("trait")));
-                    }
-                    let mut sizes: Vec<(usize, String)> = a["rendered"].as_array().into_iter().flatten().map(|p| (p.to_string().len(), format!("{}@{}", p["trait"].as_str().unwrap_or("?"), p["slot"].as_str().unwrap_or("?")))).collect();
-                    sizes.sort_by(|x, y| y.0.cmp(&x.0));
-                    eprintln!("  largest paints {:?}", &sizes[..sizes.len().min(10)]);
-                }
-                Err(e) => eprintln!("  navigate {route} refused after {:?}: {e}", started.elapsed()),
-            }
-            if let Ok(answer) = opener.run("INPUTS", json!({ "orbital": "MockData" })) {
-                for t in answer.pointer("/state/traits").and_then(Json::as_array).into_iter().flatten().filter(|t| t["trait"] == SEEDER_TRAIT) {
-                    let e = &t["entity"];
-                    for r in e["dsRegs"].as_array().into_iter().flatten().filter(|r| r["label"].as_str().is_some_and(|l| l.contains("Push"))) {
-                        eprintln!("  push reg {} store {} seeds {} names {:?} createdAt {}", r["label"], r["store"], r["seeds"], r["fields"].as_array().into_iter().flatten().map(|f| f["name"].as_str().unwrap_or("").to_string()).collect::<Vec<_>>(), r["fields"].as_array().into_iter().flatten().find(|f| f["name"] == "createdAt").unwrap_or(&Json::Null));
-                    }
-                    for w in e["dsWrites"].as_array().into_iter().flatten() { for op in w["ops"].as_array().into_iter().flatten().filter(|op| op[1].as_str().is_some_and(|l| l.contains("Push"))).take(1) { eprintln!("  push op {}", op.to_string().chars().take(260).collect::<String>()); } }
-                    eprintln!("  writers: first-owner {} ops {} idRows {} acIds {} acAnswers {} dsViewer {} dsWriters {}", e["dsWrites"][0]["owner"], e["dsWrites"][0]["ops"].as_array().map_or(0, Vec::len), e["dsIdRows"].as_array().map_or(String::new(), |r| r.iter().map(|x| format!("{}:{}", x["id"], x["role"])).collect::<Vec<_>>().join(",")), e["acIds"], e["acAnswers"], e["dsViewer"], e["dsWriters"]);
-                    eprintln!("  after {route}: mode {} active {} entities {} error {} marked {} storeKeys {:?} ", e["dsMode"], e["dsActive"], e["dsEntities"], e["dsError"], e["dsMarked"].as_array().map_or(0, Vec::len), e["dsStores"].as_object().map(|o| o.keys().cloned().collect::<Vec<_>>()));
-                }
-            }
-            if let Ok(address) = std::env::var("CATALOG_CALL_AFTER_NAVIGATE") {
-                match opener.run("CALL", json!({ "address": address, "payload": {} })) {
-                    Ok(a) => {
-                        let moved: Vec<String> = a["outcomes"].as_array().into_iter().flatten().map(|o| format!("{}.{}", o["trait"].as_str().unwrap_or(""), o["event"].as_str().unwrap_or(""))).collect();
-                        eprintln!("  after-navigate call moved {moved:?} emitted {}", a["emitted"]);
-                    }
-                    Err(e) => eprintln!("  after-navigate call refused: {e}"),
-                }
-            }
-        }
-        if let Ok(spec) = std::env::var("CATALOG_ACT_AS") {
-            let (address, persona) = spec.split_once('=').unwrap();
-            let answer = opener.run("CALL", json!({ "address": address, "payload": { "persona": persona } }));
-            match answer {
-                Ok(a) => {
-                    let moves: Vec<String> = a["outcomes"].as_array().into_iter().flatten().map(|o| format!("{}.{}{}", o["trait"].as_str().unwrap_or(""), o["event"].as_str().unwrap_or(""), if o["fired"] == true { "" } else { "(x)" })).collect();
-                    eprintln!("  act-as moves {moves:?}");
-                    eprintln!("  act-as emitted {}", a["emitted"].to_string().chars().take(800).collect::<String>());
-                }
-                Err(e) => eprintln!("  act-as refused: {e}"),
-            }
-        }
-        for second in [1u64, 3, 6] {
-            std::thread::sleep(std::time::Duration::from_secs(if second == 1 { 1 } else { 3 }));
-            if let Ok(answer) = opener.run("INPUTS", json!({ "orbital": "MockData" })) {
-                for t in answer.pointer("/state/traits").and_then(Json::as_array).into_iter().flatten().filter(|t| t["trait"] == SEEDER_TRAIT) {
-                    let e = &t["entity"];
-                    eprintln!("  after {second}s: seeder mode {} active {} writes left {} sessions {}", e["dsMode"], e["dsActive"], e["dsWrites"].as_array().map_or(0, Vec::len), e["dsSessions"]);
-                    if second == 1 && std::env::var("CATALOG_REPLAY_FIRST").is_ok() {
-                        if let Some(first) = e["dsWrites"].as_array().and_then(|w| w.first()) {
-                            let labels: Vec<String> = first["ops"].as_array().into_iter().flatten().map(|op| op[1].as_str().unwrap_or("").to_string()).collect();
-                            eprintln!("    first chunk owner {} ops {} labels {labels:?}", first["owner"], labels.len());
-                            match opener.run("CALL", json!({ "address": format!("{SEEDER_TRAIT}.DS_WRITE_CHUNK"), "payload": { "ops": first["ops"] } })) {
-                                Ok(a) => eprintln!("    replay emitted {}", a["emitted"].to_string().chars().take(900).collect::<String>()),
-                                Err(e) => eprintln!("    replay refused: {e}"),
-                            }
-                        }
-                    }
-                    if let Some(map) = e.as_object() {
-                        let small: Vec<String> = map.iter().filter(|(k, v)| (k.starts_with("ds") || k.starts_with("ac")) && !["dsStores", "dsRegsAll", "dsWrites", "dsWriteAll", "dsStamps", "dsStamped", "dsOlinks"].contains(&k.as_str()) && v.to_string().len() < 200).map(|(k, v)| format!("{k}={v}")).collect();
-                        eprintln!("    {}", small.join(" "));
-                        for k in ["dsWriteAll", "acQueue", "acAnswers"] {
-                            eprintln!("    {k} len {} first {}", e[k].as_array().map_or(0, Vec::len), e[k].as_array().and_then(|a| a.first()).map(|v| v.to_string().chars().take(200).collect::<String>()).unwrap_or_default());
-                        }
-                    }
-                }
-            }
-        }
-        if let Ok(spec) = std::env::var("CATALOG_SIGN_IN_AFTER") {
-            let (address, persona) = spec.split_once('=').unwrap();
-            let signed = opener.run("CALL", json!({ "address": address, "payload": { "persona": persona } }));
-            let signed_events: Vec<String> = signed.as_ref().map(|a| a["emitted"].as_array().into_iter().flatten().filter_map(|e| e["event"].as_str().map(str::to_string)).collect()).unwrap_or_default();
-            eprintln!("  signed in after seeding: {signed_events:?} {}", signed.as_ref().err().cloned().unwrap_or_default());
-            let reloaded = opener.run("CALL", json!({ "address": "INIT", "payload": null }));
-            eprintln!("  reload: {}", reloaded.as_ref().map(|_| "ok".to_string()).unwrap_or_else(|e| e.clone()));
-            std::thread::sleep(std::time::Duration::from_secs(1));
-        }
-        let orbitals: Vec<String> = program_json["orbitals"].as_array().into_iter().flatten().filter_map(|o| o["name"].as_str().map(str::to_string)).collect();
-        for orbital in orbitals {
-            match opener.run("INPUTS", json!({ "orbital": orbital })) {
-                Ok(answer) => {
-                    eprintln!("  {orbital}: keys {:?} state keys {:?}", answer.as_object().map(|o| o.keys().cloned().collect::<Vec<_>>()), answer.get("state").and_then(Json::as_object).map(|o| o.keys().cloned().collect::<Vec<_>>()));
-                    for t in answer.pointer("/state/traits").and_then(Json::as_array).into_iter().flatten() {
-                        let full = t["trait"].as_str() == Some("MockDataMockSeed");
-                        let text = t["entity"].to_string();
-                        if full {
-                            let stores: Vec<String> = t["entity"]["dsStores"].as_object().map(|o| o.iter().map(|(k, v)| format!("{k}:{}", v.as_array().map_or(0, Vec::len))).collect()).unwrap_or_default();
-                            eprintln!("    seeder stores {stores:?}");
-                            let e = &t["entity"];
-                            eprintln!("    seeder mode {} active {} minted {} sessions {} error {}", e["dsMode"], e["dsActive"], e["dsMinted"], e["dsSessions"], e["dsError"]);
-                            eprintln!("    seeder persona {}/{} writes left {}", e["dsPersonaOrbital"], e["dsPersonaTrait"], e["dsWrites"].as_array().map_or(0, Vec::len));
-                        } else {
-                            let watched = std::env::var("CATALOG_WATCH").ok().is_some_and(|w| t["trait"] == w.as_str());
-                            eprintln!("    trait {} state {} entity {}", t["trait"], t["state"], text.chars().take(if watched { 4000 } else { 160 }).collect::<String>());
-                        }
-                    }
-                }
-                Err(e) => eprintln!("  {orbital}: inputs failed {e}"),
-            }
-        }
     }
 }
 
