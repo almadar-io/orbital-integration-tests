@@ -39,14 +39,14 @@ mod supervisor_host_effects {
     }
 
     fn text(payload: &Value, field: &str) -> Option<String> {
-        match payload.get_path(field) {
+        match payload.get_path(field).as_deref() {
             Some(Value::String(s)) => Some(s.clone().into_inner()),
             _ => None,
         }
     }
 
     fn number(payload: &Value, field: &str) -> Option<f64> {
-        payload.get_path(field).and_then(Value::as_number)
+        payload.get_path(field).as_deref().and_then(Value::as_number)
     }
 
     fn count(events: &[(String, Value)], name: &str) -> usize {
@@ -296,7 +296,7 @@ mod supervisor_host_effects {
         let events = rig.events();
         let retired = &events.iter().find(|(e, _)| e == "CHILD_RETIRED").unwrap().1;
         assert_eq!(text(retired, "name").as_deref(), Some("t"));
-        assert_eq!(retired.get_path("abnormal"), Some(&Value::Bool(true)));
+        assert_eq!(retired.get_path("abnormal").as_deref(), Some(&Value::Bool(true)));
         assert_eq!(number(retired, "code"), Some(-1.0));
 
         std::thread::sleep(Duration::from_millis(500));
@@ -368,7 +368,7 @@ mod supervisor_host_effects {
         let events = rig.events();
         let retired = &events.iter().find(|(e, _)| e == "CHILD_RETIRED").unwrap().1;
         assert_eq!(text(retired, "name").as_deref(), Some("n"));
-        assert_eq!(retired.get_path("abnormal"), Some(&Value::Bool(false)));
+        assert_eq!(retired.get_path("abnormal").as_deref(), Some(&Value::Bool(false)));
         assert_eq!(number(retired, "code"), Some(0.0), "a clean exit reports its code 0, not the signalled -1");
         assert_eq!(count(&events, "CHILD_RESTARTING"), 0, "a normal exit must not restart: {events:?}");
 
