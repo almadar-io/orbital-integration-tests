@@ -57,9 +57,9 @@ fn oracle_sheet(schema: &orbital_core::OrbitalSchema) -> orbital_core::runtime::
         files: orbital_core::runtime::theme::theme_font_files(&definitions),
         blocks: definitions
             .iter()
-            .map(|t| orbital_core::runtime::theme::ThemeBlock { name: t.name.clone(), css: orbital_core::runtime::theme::generate_theme_css(t) })
+            .map(|t| orbital_core::runtime::theme::ThemeBlock { name: t.name.as_str().to_string(), css: orbital_core::runtime::theme::generate_theme_css(t) })
             .collect(),
-        themes: definitions.iter().map(|t| t.name.clone()).collect(),
+        themes: definitions.iter().map(|t| t.name.as_str().to_string()).collect(),
         definitions,
     }
 }

@@ -23,3 +23,4 @@ mod renderer_pattern_tables;
 mod std_store_drivers;
 mod serde_json_direct_reads;
 mod effect_conformance;
+mod type_parity;
