@@ -52,7 +52,7 @@ fn client_program(kernel: bool) -> OrbitalSchema {
         if let Some(types) = fragment.get("types") {
             app["types"] = types.clone();
         }
-        app["dispatchKernel"] = json!({ "trait": "ClientKernel", "mount": ["ClientKernelMachine", "ClientKernel", "ClientKernelSelf"] });
+        app["dispatchKernel"] = json!({ "trait": "ClientKernel", "mount": ["ClientKernel", "ClientKernelSelf"] });
     }
     serde_json::from_value(app).unwrap()
 }
