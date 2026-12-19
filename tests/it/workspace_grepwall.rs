@@ -371,7 +371,6 @@ const EXEC_RULES_PENDING: &[&str] = &[
     // Not observable in the kernel; each needs a test where it lives.
     "EXEC-ENDPOINT-6", // page `access`: shell-web PageAccessHost and the std verification atoms
     "EXEC-RENDER-5",   // toast slot UI: the web renderer
-    "EXEC-EVAL-5",     // static argument typing: `orb validate`
     "EXEC-LANG-1",     // brackets are data: the orbital-lolo parser
     "EXEC-HTTP-1",     // the http driver is archived; the std http atom's twin parity proves it
     "EXEC-HTTP-4",     // the redis driver is archived; the std redis atom's twin parity proves it
@@ -682,7 +681,6 @@ fn an_attribute_whose_name_starts_with_ignore_is_not_a_test_ignore() {
 #[test]
 fn no_new_direct_serde_json_deserialize_calls() {
     const KNOWN: &[(&str, usize)] = &[
-        ("orbital-canvas/src/host/tests.rs", 2),
         ("orbital-cli/src/commands/dev.rs", 1),
         ("orbital-cli/src/commands/program_host.rs", 6),
         ("orbital-compiler/src/phases/inline/page.rs", 2),
@@ -695,7 +693,6 @@ fn no_new_direct_serde_json_deserialize_calls() {
         ("orbital-core/crates/runtime/src/client/bridge.rs", 1),
         ("orbital-core/crates/runtime/src/client/client_kernel/port_driver.rs", 2),
         ("orbital-core/crates/runtime/src/client/client_kernel/tests.rs", 3),
-        ("orbital-core/crates/runtime/src/client/refusal.rs", 3),
         ("orbital-core/crates/runtime/src/client/render_probe.rs", 1),
         ("orbital-core/crates/runtime/src/effects/live_push.rs", 1),
         ("orbital-core/crates/runtime/src/kernel/resumable/hosts.rs", 1),

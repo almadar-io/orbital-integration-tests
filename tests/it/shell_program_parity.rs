@@ -211,7 +211,8 @@ fn a_served_program_in_full_mode_is_written_as_the_linked_shell_wrote_it() {
         let schema = orbital_compiler::phases::parse_file(&path).expect("parse");
         orbital_compiler::phases::resolve_compiled_program_with_path(schema, &options.compiler, Some(&path)).expect("resolve")
     };
-    let backend = TypeScriptBackend { browser_schema: Some(served.clone()), served_schema: Some(served.clone()), ..TypeScriptBackend::default() };
+    let sheet = oracle_sheet(&served);
+    let backend = TypeScriptBackend { browser_schema: Some(served.clone()), served_schema: Some(served.clone()), theme_sheet: Some(sheet.clone()), ..TypeScriptBackend::default() };
     generate_from_file_with_source(&path, &path, &a, &express_shell(), &backend, &options).expect("linked generate");
     generate_from_file_with_source_using(&path, &path, &b, &options, |module, out| {
         let request = GenerateRequest {
@@ -228,7 +229,10 @@ fn a_served_program_in_full_mode_is_written_as_the_linked_shell_wrote_it() {
                 mode: options.mode,
                 service_runtimes: options.compiler.service_runtimes.clone(),
             },
-            options: BTreeMap::new(),
+            options: BTreeMap::from([(
+                orbital_core::runtime::theme::THEME_SHEET_OPTION.to_string(),
+                serde_json::to_value(&sheet).expect("a theme sheet serializes"),
+            )]),
         };
         let wire: GenerateRequest = orbital_core::json_value::from_json_str(&serde_json::to_string(&request).unwrap()).unwrap();
         match handle(&TypeScriptProgram, &wire, out) {
