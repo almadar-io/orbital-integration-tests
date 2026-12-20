@@ -103,7 +103,7 @@ fn serve(orb: &str, label: &str) -> Served {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/sign_in/sign-in-e2e.lolo");
     let port = free_port();
     let child = Command::new(orb)
-        .args(["serve", fixture.to_str().expect("a utf-8 path"), "--no-mock"])
+        .args(["serve", fixture.to_str().expect("a utf-8 path")])
         .current_dir(&dir)
         .env("PORT", port.to_string())
         .env("AUTH_PROVIDER", "oidc")
