@@ -940,67 +940,73 @@ const WAIT_IN_PLACE_TOKENS: &[&str] = &[
 
 fn waits_in_place(rel: &str, source: &str) -> Vec<String> {
     let src = strip_test_blocks(source);
-    let mut out: Vec<String> = Vec::new();
+    let mut counts: Vec<(&str, usize)> = Vec::new();
     for line in src.lines() {
         let t = line.trim();
         if t.starts_with("//") {
             continue;
         }
-        let is_def = ["fn ", "pub fn ", "pub(crate) fn ", "pub(super) fn ", "pub(in"].iter().any(|p| t.starts_with(p));
+        if ["fn ", "pub fn ", "pub(crate) fn ", "pub(super) fn ", "pub(in"].iter().any(|p| t.starts_with(p)) {
+            continue;
+        }
         for token in WAIT_IN_PLACE_TOKENS {
-            let Some(at) = line.find(token) else { continue };
-            if is_def || line[..at].contains(" fn ") {
+            if !line.contains(token) {
                 continue;
             }
-            let hit = format!("{rel}: {token}");
-            if !out.contains(&hit) {
-                out.push(hit);
+            match counts.iter_mut().find(|(k, _)| k == token) {
+                Some((_, n)) => *n += 1,
+                None => counts.push((token, 1)),
             }
         }
     }
-    out
+    counts.into_iter().map(|(token, n)| format!("{rel}: {token} x{n}")).collect()
 }
 
-/// Kernel paths that still wait in place: each a defect (G-CROSS-1270), converted to a park. Shrinks only.
+/// Kernel paths that still wait in place, with the count of call lines: each a defect (G-CROSS-1270), converted to a park. Shrinks only.
 const WAITS_IN_PLACE: &[&str] = &[
-    "orbital-core/crates/runtime/src/client/bridge.rs: wait_posted(",
-    "orbital-core/crates/runtime/src/embed/server.rs: wait_posted(",
-    "orbital-core/crates/runtime/src/kernel/client_leg.rs: .run_entry(",
-    "orbital-core/crates/runtime/src/kernel/completion_route.rs: wait_posted(",
-    "orbital-core/crates/runtime/src/kernel/dispatch.rs: .run_entry(",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: .drain_until(",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: .run_here(",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .await_entry(",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_entry(",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_here(",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_here_to(",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: await_served_entry(",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: wait_in_place(",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: .run_here(",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: .run_here_to(",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: wait_in_place(",
-    "orbital-core/crates/runtime/src/kernel/guests.rs: await_served_entry(",
-    "orbital-core/crates/runtime/src/kernel/guests.rs: wait_posted(",
-    "orbital-core/crates/runtime/src/kernel/here_runner.rs: .drain_until(",
-    "orbital-core/crates/runtime/src/kernel/inbound.rs: wait_on_host(",
-    "orbital-core/crates/runtime/src/kernel/kernel_introspect.rs: .run_entry(",
-    "orbital-core/crates/runtime/src/kernel/mount_barrier.rs: wait_on_host(",
-    "orbital-core/crates/runtime/src/kernel/owners.rs: .drain_until(",
-    "orbital-core/crates/runtime/src/kernel/owners.rs: wait_in_place(",
-    "orbital-core/crates/runtime/src/kernel/session_life.rs: wait_in_place(",
-    "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_entry(",
-    "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_here(",
-    "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_here_to(",
+    "orbital-core/crates/runtime/src/client/bridge.rs: wait_posted( x1",
+    "orbital-core/crates/runtime/src/embed/server.rs: wait_posted( x5",
+    "orbital-core/crates/runtime/src/kernel/client_leg.rs: .run_entry( x3",
+    "orbital-core/crates/runtime/src/kernel/completion_route.rs: wait_posted( x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch.rs: .run_entry( x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: .drain_until( x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: .run_here( x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .await_entry( x2",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_entry( x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_here( x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_here_to( x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: await_served_entry( x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: wait_in_place( x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: .run_here( x5",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: .run_here_to( x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: wait_in_place( x1",
+    "orbital-core/crates/runtime/src/kernel/guests.rs: await_served_entry( x2",
+    "orbital-core/crates/runtime/src/kernel/guests.rs: wait_posted( x1",
+    "orbital-core/crates/runtime/src/kernel/here_runner.rs: .drain_until( x2",
+    "orbital-core/crates/runtime/src/kernel/inbound.rs: wait_on_host( x1",
+    "orbital-core/crates/runtime/src/kernel/kernel_introspect.rs: .run_entry( x1",
+    "orbital-core/crates/runtime/src/kernel/mount_barrier.rs: wait_on_host( x1",
+    "orbital-core/crates/runtime/src/kernel/owners.rs: .drain_until( x6",
+    "orbital-core/crates/runtime/src/kernel/owners.rs: wait_in_place( x6",
+    "orbital-core/crates/runtime/src/kernel/session_life.rs: wait_in_place( x1",
+    "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_entry( x5",
+    "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_here( x1",
+    "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_here_to( x1",
+
 ];
 
 #[test]
 fn waits_in_place_flags_a_blocking_call_and_passes_a_definition_and_a_park() {
     assert_eq!(
         waits_in_place("a.rs", "    kernel.await_served_entry(reply);"),
-        vec!["a.rs: await_served_entry(".to_string()]
+        vec!["a.rs: await_served_entry( x1".to_string()]
     );
     assert!(waits_in_place("b.rs", "    pub(super) fn await_served_entry(&self) {").is_empty());
     assert!(waits_in_place("c.rs", "    pool.send_front(who, turn);").is_empty());
+    assert_eq!(
+        waits_in_place("d.rs", "    a.await_served_entry(x);\n    b.await_served_entry(y);"),
+        vec!["d.rs: await_served_entry( x2".to_string()]
+    );
 }
 
 #[test]
