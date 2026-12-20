@@ -360,6 +360,10 @@ const EXEC_RULES_PROVEN_ELSEWHERE: &[(&str, &str)] = &[
         "orbital-shell-typescript hosts/node/test/runtime-parity/kernel-engine.test.ts",
     ),
     (
+        "EXEC-BOUND-6",
+        "a rule about how the spec is kept (the spec decides), pinned by every_pinned_by_in_the_spec_names_a_test_that_exists",
+    ),
+    (
         "EXEC-LOAD-1",
         "orbital-compiler phases/mod.rs resolving_stamps_the_program_and_a_resolved_program_is_returned_unchanged_without_inlining and a_program_resolved_under_another_type_contract_is_refused",
     ),
@@ -746,4 +750,180 @@ fn no_new_direct_serde_json_deserialize_calls() {
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// Spec "Pinned by" names with no test behind them. Shrinks only.
+const PINS_MISSING: &[&str] = &[
+    "a_mount_replays_the_client_only_seed_whose_held_emit_reached_a_server_trait",
+    "a_posted_dispatch_that_was_idle_is_answered_when_its_reply_lands_without_a_poll",
+    "test_stored",
+    "kernel-engine",
+    "a_hosts_report_of_an_optimistic_trait_it_did_not_run_is_ignored",
+    "a_host_paint_of_an_optimistic_trait_the_client_stepped_past_is_not_handed_to_the_painter",
+    "a_host_repaint_of_an_optimistic_trait_it_did_not_run_is_not_handed_to_the_painter",
+    "the_browser_clock_never_fires_a_background_tick",
+];
+
+fn all_workspace_rs() -> String {
+    fn walk(dir: &Path, out: &mut String) {
+        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if !matches!(path.file_name().and_then(|n| n.to_str()), Some("target" | "node_modules")) {
+                    walk(&path, out);
+                }
+            } else if path.file_name().and_then(|n| n.to_str()) == Some("Cargo.toml") {
+                out.push_str(&fs::read_to_string(&path).unwrap_or_default());
+                out.push('\n');
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+                if let Some(stem) = path.file_stem().and_then(|n| n.to_str()) {
+                    out.push_str(&format!("mod {stem}\n"));
+                }
+                out.push_str(&fs::read_to_string(&path).unwrap_or_default());
+                out.push('\n');
+            }
+        }
+    }
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("crates dir").to_path_buf();
+    let mut out = String::new();
+    walk(&crates, &mut out);
+    out
+}
+
+fn all_goldens() -> String {
+    fn walk(dir: &Path, out: &mut String) {
+        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if path.file_name().and_then(|n| n.to_str()) != Some("node_modules") {
+                    walk(&path, out);
+                }
+            } else if [".goldens.json", ".test.ts", "vitest.config.ts"].iter().any(|end| path.to_string_lossy().ends_with(end)) {
+                out.push_str(&fs::read_to_string(&path).unwrap_or_default());
+                out.push('\n');
+            }
+        }
+    }
+    let mut out = String::new();
+    walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../packages"), &mut out);
+    walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../orbital-shell-typescript"), &mut out);
+    out
+}
+
+/// Backticked names in each "Pinned by" sentence that no Rust `fn` or goldens case id backs.
+fn missing_pins(spec: &str, rust: &str, goldens: &str) -> Vec<String> {
+    let mut missing = Vec::new();
+    for line in spec.lines() {
+        let mut rest = line;
+        while let Some(i) = rest.find("Pinned by").or_else(|| rest.find("pinned by")) {
+            let after = &rest[i..];
+            let bytes = after.as_bytes();
+            let end = (0..bytes.len())
+                .find(|&k| bytes[k] == b'.' && bytes.get(k + 1).is_none_or(|b| *b == b' '))
+                .unwrap_or(after.len());
+            let sentence = &after[..end];
+            for name in sentence.split('`').skip(1).step_by(2) {
+                let rust_like = !name.is_empty()
+                    && name.contains('_')
+                    && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+                let golden_like = !name.is_empty()
+                    && name.contains('-')
+                    && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+                let found = if rust_like {
+                    ["(", "<"].iter().any(|end| rust.contains(&format!("fn {name}{end}")))
+                        || ["\n", ";", " {"].iter().any(|end| rust.contains(&format!("mod {name}{end}")))
+                } else if golden_like {
+                    goldens.contains(&format!("\"{name}\""))
+                        || goldens.contains(&format!("'{name}'"))
+                        || rust.contains(&format!("name = \"{name}\""))
+                } else {
+                    continue;
+                };
+                if !found && !missing.iter().any(|m| m == name) {
+                    missing.push(name.to_string());
+                }
+            }
+            rest = &after["Pinned by".len()..];
+        }
+    }
+    missing
+}
+
+#[test]
+fn missing_pins_reports_a_dead_name_and_passes_a_live_one() {
+    let spec = "A rule. Pinned by `a_live_test` and `a_dead_test`. Other text `not_a_pin`.";
+    assert_eq!(missing_pins(spec, "fn a_live_test() {}", ""), vec!["a_dead_test".to_string()]);
+}
+
+#[test]
+fn every_pinned_by_in_the_spec_names_a_test_that_exists() {
+    let spec_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/Almadar_Execution_Semantics.md");
+    let spec = fs::read_to_string(&spec_path).unwrap_or_else(|e| panic!("read {}: {e}", spec_path.display()));
+    let missing = missing_pins(&spec, &all_workspace_rs(), &all_goldens());
+    let unlisted: Vec<&String> = missing.iter().filter(|m| !PINS_MISSING.contains(&m.as_str())).collect();
+    assert!(unlisted.is_empty(), "spec pins naming no test: {unlisted:?}");
+    let stale: Vec<&&str> = PINS_MISSING.iter().filter(|p| !missing.iter().any(|m| m == **p)).collect();
+    assert!(stale.is_empty(), "now present, delete from PINS_MISSING: {stale:?}");
+}
+
+/// Pillar: execution semantics live in the kernel; shells do raw I/O and paint.
+const SHELL_EVALUATOR_TOKENS: &[&str] = &[
+    "orbital_core_eval::evaluator",
+    "Evaluator::new",
+    "eval_expr(",
+    "evaluate_guard",
+    "apply_read_access",
+    "check_mutation_access",
+];
+
+/// Shell evaluator reaches that exist today. Shrinks only.
+/// G-CROSS-1267: the web renderer asks the kernel to evaluate form-condition guards while it paints.
+const SHELL_EVALUATOR_REACHES: &[&str] = &["orbital-shell-typescript/bridges/node/src/lib.rs: evaluate_guard"];
+
+fn evaluator_reaches(path: &str, src: &str) -> Vec<String> {
+    SHELL_EVALUATOR_TOKENS
+        .iter()
+        .filter(|t| src.contains(**t))
+        .map(|t| format!("{path}: {t}"))
+        .collect()
+}
+
+#[test]
+fn evaluator_reaches_flags_a_forbidden_token_and_passes_clean_source() {
+    assert_eq!(
+        evaluator_reaches("a.rs", "let v = eval_expr(&e, &c);"),
+        vec!["a.rs: eval_expr(".to_string()]
+    );
+    assert!(evaluator_reaches("b.rs", "fn paint() {}").is_empty());
+}
+
+#[test]
+fn shells_do_not_reach_the_evaluator() {
+    fn walk(dir: &Path, crates: &Path, out: &mut Vec<String>) {
+        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+                if name != "tests" && name != "target" && name != "node_modules" {
+                    walk(&path, crates, out);
+                }
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+                let src = strip_test_blocks(&fs::read_to_string(&path).unwrap_or_default());
+                let rel = path.strip_prefix(crates).unwrap().to_string_lossy().replace('\\', "/");
+                out.extend(evaluator_reaches(&rel, &src));
+            }
+        }
+    }
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("crates dir").to_path_buf();
+    let mut found = Vec::new();
+    for entry in fs::read_dir(&crates).into_iter().flatten().flatten() {
+        let p = entry.path();
+        if p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("orbital-shell-")) {
+            walk(&p, &crates, &mut found);
+        }
+    }
+    let unlisted: Vec<&String> = found.iter().filter(|f| !SHELL_EVALUATOR_REACHES.contains(&f.as_str())).collect();
+    assert!(unlisted.is_empty(), "shell code reaches the evaluator: {unlisted:?}");
+    let stale: Vec<&&str> = SHELL_EVALUATOR_REACHES.iter().filter(|r| !found.iter().any(|f| f == **r)).collect();
+    assert!(stale.is_empty(), "no longer reached, delete from SHELL_EVALUATOR_REACHES: {stale:?}");
 }
