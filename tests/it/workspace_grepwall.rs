@@ -758,9 +758,6 @@ const PINS_MISSING: &[&str] = &[
     "a_posted_dispatch_that_was_idle_is_answered_when_its_reply_lands_without_a_poll",
     "test_stored",
     "kernel-engine",
-    "a_hosts_report_of_an_optimistic_trait_it_did_not_run_is_ignored",
-    "a_host_paint_of_an_optimistic_trait_the_client_stepped_past_is_not_handed_to_the_painter",
-    "a_host_repaint_of_an_optimistic_trait_it_did_not_run_is_not_handed_to_the_painter",
     "the_browser_clock_never_fires_a_background_tick",
 ];
 
