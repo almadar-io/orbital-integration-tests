@@ -927,3 +927,109 @@ fn shells_do_not_reach_the_evaluator() {
     let stale: Vec<&&str> = SHELL_EVALUATOR_REACHES.iter().filter(|r| !found.iter().any(|f| f == **r)).collect();
     assert!(stale.is_empty(), "no longer reached, delete from SHELL_EVALUATOR_REACHES: {stale:?}");
 }
+
+/// Call tokens of a step or dispatch that blocks its thread for a reply (EXEC-CONC-9a, owner 2026-12-20, P-095 pillar 2).
+const WAIT_IN_PLACE_TOKENS: &[&str] = &[
+    ".drain_until(",
+    "wait_in_place(",
+    ".await_entry(",
+    "await_served_entry(",
+    "wait_on_host(",
+    "wait_posted(",
+    ".run_entry(",
+    ".run_here(",
+    ".run_here_to(",
+];
+
+fn waits_in_place(rel: &str, source: &str) -> Vec<String> {
+    let src = strip_test_blocks(source);
+    let mut out: Vec<String> = Vec::new();
+    for line in src.lines() {
+        let t = line.trim();
+        if t.starts_with("//") {
+            continue;
+        }
+        let is_def = ["fn ", "pub fn ", "pub(crate) fn ", "pub(super) fn ", "pub(in"].iter().any(|p| t.starts_with(p));
+        for token in WAIT_IN_PLACE_TOKENS {
+            let Some(at) = line.find(token) else { continue };
+            if is_def || line[..at].contains(" fn ") {
+                continue;
+            }
+            let hit = format!("{rel}: {token}");
+            if !out.contains(&hit) {
+                out.push(hit);
+            }
+        }
+    }
+    out
+}
+
+/// Kernel paths that still wait in place: each a defect (G-CROSS-1270), converted to a park. Shrinks only.
+const WAITS_IN_PLACE: &[&str] = &[
+    "orbital-core/crates/runtime/src/client/bridge.rs: wait_posted(",
+    "orbital-core/crates/runtime/src/embed/server.rs: wait_posted(",
+    "orbital-core/crates/runtime/src/kernel/client_leg.rs: .run_entry(",
+    "orbital-core/crates/runtime/src/kernel/completion_route.rs: wait_posted(",
+    "orbital-core/crates/runtime/src/kernel/dispatch.rs: .run_entry(",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: .drain_until(",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: .run_here(",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .await_entry(",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_entry(",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_here(",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_here_to(",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: await_served_entry(",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: wait_in_place(",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: .run_here(",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: .run_here_to(",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: wait_in_place(",
+    "orbital-core/crates/runtime/src/kernel/guests.rs: await_served_entry(",
+    "orbital-core/crates/runtime/src/kernel/guests.rs: wait_posted(",
+    "orbital-core/crates/runtime/src/kernel/here_runner.rs: .drain_until(",
+    "orbital-core/crates/runtime/src/kernel/inbound.rs: wait_on_host(",
+    "orbital-core/crates/runtime/src/kernel/kernel_introspect.rs: .run_entry(",
+    "orbital-core/crates/runtime/src/kernel/mount_barrier.rs: wait_on_host(",
+    "orbital-core/crates/runtime/src/kernel/owners.rs: .drain_until(",
+    "orbital-core/crates/runtime/src/kernel/owners.rs: wait_in_place(",
+    "orbital-core/crates/runtime/src/kernel/session_life.rs: wait_in_place(",
+    "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_entry(",
+    "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_here(",
+    "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_here_to(",
+];
+
+#[test]
+fn waits_in_place_flags_a_blocking_call_and_passes_a_definition_and_a_park() {
+    assert_eq!(
+        waits_in_place("a.rs", "    kernel.await_served_entry(reply);"),
+        vec!["a.rs: await_served_entry(".to_string()]
+    );
+    assert!(waits_in_place("b.rs", "    pub(super) fn await_served_entry(&self) {").is_empty());
+    assert!(waits_in_place("c.rs", "    pool.send_front(who, turn);").is_empty());
+}
+
+#[test]
+fn nothing_waits_in_place_outside_the_scheduler() {
+    fn walk(dir: &Path, crates: &Path, out: &mut Vec<String>) {
+        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let rel = path.strip_prefix(crates).unwrap().to_string_lossy().replace('\\', "/");
+            if path.is_dir() {
+                let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+                if name != "tests" && !rel.contains("/kernel/scheduler") {
+                    walk(&path, crates, out);
+                }
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs")
+                && !rel.ends_with("_tests.rs")
+                && !rel.contains("/kernel/scheduler/")
+            {
+                out.extend(waits_in_place(&rel, &fs::read_to_string(&path).unwrap_or_default()));
+            }
+        }
+    }
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("crates dir").to_path_buf();
+    let mut found = Vec::new();
+    walk(&crates.join("orbital-core/crates/runtime/src"), &crates, &mut found);
+    let unlisted: Vec<&String> = found.iter().filter(|f| !WAITS_IN_PLACE.contains(&f.as_str())).collect();
+    assert!(unlisted.is_empty(), "waits in place (park it, EXEC-CONC-9a): {unlisted:?}");
+    let stale: Vec<&&str> = WAITS_IN_PLACE.iter().filter(|r| !found.iter().any(|f| f == **r)).collect();
+    assert!(stale.is_empty(), "no longer waits in place, delete from WAITS_IN_PLACE: {stale:?}");
+}
