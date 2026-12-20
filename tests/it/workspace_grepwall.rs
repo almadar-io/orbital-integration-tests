@@ -936,6 +936,8 @@ const WAIT_IN_PLACE_TOKENS: &[&str] = &[
     ".run_entry(",
     ".run_here(",
     ".run_here_to(",
+    "serve_until(",
+    "serve_queue_until(",
 ];
 
 fn waits_in_place(rel: &str, source: &str) -> Vec<String> {
@@ -970,6 +972,7 @@ const WAITS_IN_PLACE: &[&str] = &[
     "orbital-core/crates/runtime/src/kernel/completion_route.rs: wait_posted( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch.rs: .run_entry( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: .run_here( x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: serve_queue_until( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .await_entry( x2",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_entry( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_here( x1",
@@ -981,16 +984,18 @@ const WAITS_IN_PLACE: &[&str] = &[
     "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: wait_in_place( x1",
     "orbital-core/crates/runtime/src/kernel/guests.rs: await_served_entry( x2",
     "orbital-core/crates/runtime/src/kernel/guests.rs: wait_posted( x1",
+    "orbital-core/crates/runtime/src/kernel/here_runner.rs: serve_queue_until( x2",
     "orbital-core/crates/runtime/src/kernel/inbound.rs: wait_on_host( x1",
     "orbital-core/crates/runtime/src/kernel/kernel_introspect.rs: .run_entry( x1",
     "orbital-core/crates/runtime/src/kernel/mount_barrier.rs: wait_on_host( x1",
     "orbital-core/crates/runtime/src/kernel/owners.rs: .drain_until( x2",
+    "orbital-core/crates/runtime/src/kernel/owners.rs: serve_queue_until( x1",
+    "orbital-core/crates/runtime/src/kernel/owners.rs: serve_until( x3",
     "orbital-core/crates/runtime/src/kernel/owners.rs: wait_in_place( x6",
     "orbital-core/crates/runtime/src/kernel/session_life.rs: wait_in_place( x1",
     "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_entry( x5",
     "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_here( x1",
     "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_here_to( x1",
-
 ];
 
 #[test]
