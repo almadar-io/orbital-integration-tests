@@ -121,7 +121,7 @@ mod http1_listen_parity {
     /// Knobs are set before resolve (the atom's own config) and after it (config a composed trait inherits).
     fn schema(path: &std::path::Path, port: u16, knobs: &[(&str, Json)]) -> OrbitalSchema {
         let schema = with_knobs(orbital_test_support::lower_lolo_file(path).unwrap_or_else(|e| panic!("lower: {e}")), port, knobs);
-        orbital_compiler::loader::register_source_lowerer(|path, _, _| orbital_test_support::lower_lolo_file(path));
+        orbital_compiler::loader::register_source_lowerer(|path, loader, _| orbital_test_support::lower_lolo_file_in(path, loader.reads()));
         let options = orbital_compiler::CompilerOptions::from_env();
         let resolved = orbital_compiler::phases::lazy::resolve_program_with_path(schema, &options, Some(path))
             .unwrap_or_else(|e| panic!("resolve: {e}"))
@@ -167,7 +167,7 @@ mod http1_listen_parity {
             let handles = Arc::new(OsHandles::default());
             let answer: Arc<CompletionAnswerer> = {
                 let (handles, grants, kernel) = (handles.clone(), grants.clone(), kernel.clone());
-                Arc::new(move |request: &IoRequest| match request {
+                Arc::new(move |_: &_, request: &IoRequest| match request {
                     IoRequest::Os { .. } => {
                         answer_os(Some(&OsHost { grants: &grants, handles: &handles, secrets: None }), request)
                     }
@@ -659,7 +659,7 @@ mod machine_parity {
     }
 
     fn resolve(schema: OrbitalSchema, path: Option<&Path>) -> OrbitalSchema {
-        orbital_compiler::loader::register_source_lowerer(|path, _, _| orbital_test_support::lower_lolo_file(path));
+        orbital_compiler::loader::register_source_lowerer(|path, loader, _| orbital_test_support::lower_lolo_file_in(path, loader.reads()));
         let options = orbital_compiler::CompilerOptions::from_env();
         orbital_compiler::phases::lazy::resolve_program_with_path(schema, &options, path).unwrap_or_else(|e| panic!("resolve: {e}")).0
     }
@@ -950,7 +950,7 @@ mod finite_fs_completion {
             .join("tests/fixtures/finite-fs-completion").canonicalize().expect("fixtures");
         let source = fixtures.join(format!("{name}.lolo"));
         orbital_test_support::installed_core_language(&source);
-        orbital_compiler::loader::register_source_lowerer(|path, _, _| orbital_test_support::lower_lolo_file(path));
+        orbital_compiler::loader::register_source_lowerer(|path, loader, _| orbital_test_support::lower_lolo_file_in(path, loader.reads()));
         let schema = orbital_test_support::lower_lolo_file(&source).expect("lower fixture");
         let schema = orbital_compiler::phases::lazy::resolve_program_with_path(
             schema, &orbital_compiler::CompilerOptions::from_env(), Some(&source),
@@ -1369,7 +1369,7 @@ mod typed_boundary_differential {
     }
 
     fn resolved(name: &str) -> OrbitalSchema {
-        orbital_compiler::loader::register_source_lowerer(|path, _, _| orbital_test_support::lower_lolo_file(path));
+        orbital_compiler::loader::register_source_lowerer(|path, loader, _| orbital_test_support::lower_lolo_file_in(path, loader.reads()));
         let path = path_of(name);
         let options = orbital_compiler::CompilerOptions::from_env();
         let schema = orbital_compiler::phases::parse_file(&path).unwrap_or_else(|e| panic!("{name} does not parse: {e}"));

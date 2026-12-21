@@ -13,7 +13,7 @@ fn bound_to(atom: &str, driver_orbital: &str) -> OrbitalSchema {
         .join("../../../packages/almadar-std/behaviors/lolo/store/atoms")
         .join(format!("{atom}.lolo"));
     let lowered = orbital_test_support::lower_lolo_file(&path).unwrap_or_else(|e| panic!("lower {atom}: {e}"));
-    orbital_compiler::loader::register_source_lowerer(|path, _, _| orbital_test_support::lower_lolo_file(path));
+    orbital_compiler::loader::register_source_lowerer(|path, loader, _| orbital_test_support::lower_lolo_file_in(path, loader.reads()));
     let resolved = orbital_compiler::phases::lazy::resolve_program_with_path(lowered, &orbital_compiler::CompilerOptions::from_env(), Some(&path))
         .unwrap_or_else(|e| panic!("{atom} resolves: {e}"))
         .0;

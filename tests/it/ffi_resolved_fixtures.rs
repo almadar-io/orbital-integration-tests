@@ -78,7 +78,7 @@ fn ffi_resolved_fixtures_match_a_fresh_resolve() {
     for (name, program) in sources() {
         let schema = orbital_compiler::phases::parse_json(&program)
             .unwrap_or_else(|e| panic!("parse {name}: {e}"));
-        let (schema, _) = orbital_compiler::phases::lazy::resolve_program_with_path(
+        let (schema, _, _) = orbital_compiler::phases::lazy::resolve_program_with_path(
             schema,
             &orbital_compiler::CompilerOptions::from_env(),
             None,
@@ -101,7 +101,7 @@ fn two_resolves_of_one_program_serialize_the_same_bytes() {
     let program = two_orbital_program("ChoreCRUD");
     let text = || {
         let schema = orbital_compiler::phases::parse_json(&program).expect("parse");
-        let (schema, _) = orbital_compiler::phases::lazy::resolve_program_with_path(
+        let (schema, _, _) = orbital_compiler::phases::lazy::resolve_program_with_path(
             schema,
             &orbital_compiler::CompilerOptions::from_env(),
             None,

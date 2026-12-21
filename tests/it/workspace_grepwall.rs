@@ -938,6 +938,13 @@ const WAIT_IN_PLACE_TOKENS: &[&str] = &[
     ".run_here_to(",
     "serve_until(",
     "serve_queue_until(",
+    ".ready.wait(",
+    ".ready.wait_for(",
+    "woken.1.wait(",
+    "answer.recv()",
+    "TurnBudget::off(",
+    "acting().unwrap_or(",
+    "Condvar::wait",
 ];
 
 fn waits_in_place(rel: &str, source: &str) -> Vec<String> {
@@ -996,6 +1003,17 @@ const WAITS_IN_PLACE: &[&str] = &[
     "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_entry( x5",
     "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_here( x1",
     "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_here_to( x1",
+    "orbital-core/crates/runtime/src/client/bridge.rs: TurnBudget::off( x1",
+    "orbital-core/crates/runtime/src/client/client_kernel.rs: .ready.wait( x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: woken.1.wait( x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: TurnBudget::off( x2",
+    "orbital-core/crates/runtime/src/kernel/completion_route.rs: TurnBudget::off( x1",
+    "orbital-core/crates/runtime/src/kernel/guests.rs: TurnBudget::off( x1",
+    "orbital-core/crates/runtime/src/kernel/resumable/asks.rs: answer.recv() x1",
+    "orbital-core/crates/runtime/src/kernel/resumable/answer.rs: TurnBudget::off( x1",
+    "orbital-core/crates/runtime/src/kernel/call.rs: .ready.wait( x3",
+    "orbital-core/crates/runtime/src/kernel/call.rs: .ready.wait_for( x2",
+    "orbital-core/crates/runtime/src/kernel/process_drive.rs: TurnBudget::off( x4",
 ];
 
 #[test]
@@ -1025,7 +1043,7 @@ fn nothing_waits_in_place_outside_the_scheduler() {
                 }
             } else if path.extension().and_then(|e| e.to_str()) == Some("rs")
                 && !rel.ends_with("_tests.rs")
-                && !rel.contains("/kernel/scheduler/")
+                && !rel.contains("/kernel/scheduler")
             {
                 out.extend(waits_in_place(&rel, &fs::read_to_string(&path).unwrap_or_default()));
             }
@@ -1038,4 +1056,144 @@ fn nothing_waits_in_place_outside_the_scheduler() {
     assert!(unlisted.is_empty(), "waits in place (park it, EXEC-CONC-9a): {unlisted:?}");
     let stale: Vec<&&str> = WAITS_IN_PLACE.iter().filter(|r| !found.iter().any(|f| f == **r)).collect();
     assert!(stale.is_empty(), "no longer waits in place, delete from WAITS_IN_PLACE: {stale:?}");
+}
+
+
+/// What a host's request code may not do (pillar 2): sleep on its own timer or order asks on a promise tail. The host's one
+/// wake timer lives in `hosts/node/src/wake-clock.ts`, armed at the instant the kernel names.
+const HOST_TIMER_TOKENS: &[&str] = &["setTimeout(", "tail.then("];
+
+/// Host request code that still orders its own asks: each a defect (G-CROSS-1280). Shrinks only.
+const HOST_ORDERS_ASKS: &[&str] = &["orbital-shell-typescript/hosts/node/src/credential-rows.ts: tail.then( x1"];
+
+fn host_timers(rel: &str, source: &str) -> Vec<String> {
+    if rel.ends_with("/wake-clock.ts") {
+        return Vec::new();
+    }
+    HOST_TIMER_TOKENS
+        .iter()
+        .filter_map(|token| {
+            let n = source.lines().filter(|line| !line.trim_start().starts_with("//") && line.contains(token)).count();
+            (n > 0).then(|| format!("{rel}: {token} x{n}"))
+        })
+        .collect()
+}
+
+#[test]
+fn host_timers_flags_a_sleep_and_a_tail_and_passes_the_wake_clock() {
+    assert_eq!(host_timers("a/x.ts", "await new Promise((done) => setTimeout(done, ms));"), vec!["a/x.ts: setTimeout( x1".to_string()]);
+    assert_eq!(host_timers("a/y.ts", "tail = tail.then(() => run());"), vec!["a/y.ts: tail.then( x1".to_string()]);
+    assert!(host_timers("a/wake-clock.ts", "this.timer = setTimeout(() => this.wake(), inMs);").is_empty());
+    assert!(host_timers("a/z.ts", "// setTimeout( is named here only").is_empty());
+}
+
+#[test]
+fn no_host_request_code_sleeps_or_orders_its_asks() {
+    fn walk(dir: &Path, crates: &Path, out: &mut Vec<String>) {
+        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let rel = path.strip_prefix(crates).unwrap().to_string_lossy().replace('\\', "/");
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            if path.is_dir() {
+                if name != "__tests__" && name != "node_modules" && name != "dist" {
+                    walk(&path, crates, out);
+                }
+            } else if (name.ends_with(".ts") || name.ends_with(".tsx")) && !name.contains(".test.") {
+                out.extend(host_timers(&rel, &fs::read_to_string(&path).unwrap_or_default()));
+            }
+        }
+    }
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("crates dir").to_path_buf();
+    let mut found = Vec::new();
+    for dir in ["orbital-shell-typescript/hosts/node/src", "orbital-shell-typescript/renderers/web/src/providers", "orbital-shell-typescript/runtime/kernel/src/client"] {
+        walk(&crates.join(dir), &crates, &mut found);
+    }
+    let unlisted: Vec<&String> = found.iter().filter(|f| !HOST_ORDERS_ASKS.contains(&f.as_str())).collect();
+    assert!(unlisted.is_empty(), "a host sleeps or orders its own asks (post to the kernel, arm the one wake timer): {unlisted:?}");
+    let stale: Vec<&&str> = HOST_ORDERS_ASKS.iter().filter(|r| !found.iter().any(|f| f == **r)).collect();
+    assert!(stale.is_empty(), "no longer orders its asks, delete from HOST_ORDERS_ASKS: {stale:?}");
+}
+
+/// Tokens of state bound to the thread that runs it, which the Rust Guidelines refuse in the kernel outside
+/// `kernel/scheduler` (owner 2026-12-21, P-097 Phase 1): per-run state rides in the `Turn`, program memos on the snapshot.
+const THREAD_BOUND_TOKENS: &[&str] = &["thread_local!", "kernel_local!", "ThreadId"];
+
+/// The thread-bound kernel state that stays, each with its reason (owner ruling "state + memos, exempt rest"). Shrinks only.
+const THREAD_BOUND_STATE: &[&str] = &[
+    // the macro itself and its thread-sharing primitives
+    "orbital-core/crates/base/src/util/sync.rs: thread_local! x2",
+    "orbital-core/crates/base/src/util/sync.rs: kernel_local! x4",
+    "orbital-core/crates/base/src/util/sync.rs: ThreadId x1",
+    // codec scratch: serde's seam passes no context ($def scope, intern table, nesting depth, held blobs)
+    "orbital-core/crates/base/src/program/def_refs.rs: thread_local! x5",
+    "orbital-core/crates/base/src/program/value.rs: thread_local! x1",
+    "orbital-core/crates/base/src/program/value.rs: kernel_local! x2",
+    "orbital-core/crates/base/src/program/value_deserialize.rs: thread_local! x1",
+    "orbital-core/crates/base/src/program/intern.rs: thread_local! x1",
+    "orbital-core/crates/base/src/wire/held_values.rs: kernel_local! x1",
+    "orbital-core/crates/base/src/wire/blobs.rs: kernel_local! x1",
+    // the global allocator hook and its per-thread peak window, and the logger: no context reaches them
+    "orbital-core/crates/base/src/util/alloc_meter.rs: thread_local! x1",
+    "orbital-core/crates/base/src/util/alloc_meter.rs: ThreadId x1",
+    "orbital-core/crates/base/src/util/logging.rs: thread_local! x2",
+    // counters the test-hooks feature reads
+    "orbital-core/crates/base/src/program/schema/instantiate.rs: thread_local! x2",
+    "orbital-core/crates/eval/src/type_scope/guaranteed_payload.rs: thread_local! x1",
+    // immutable empty values
+    "orbital-core/crates/eval/src/evaluator/context.rs: kernel_local! x4",
+    "orbital-core/crates/eval/src/type_scope/declared_types.rs: thread_local! x1",
+    // the TLS driver's seeded random source for one handshake
+    "orbital-core/crates/runtime/src/drivers/tls/provider/random.rs: kernel_local! x1",
+    // the scheduler's own budget
+    "orbital-core/crates/runtime/src/kernel/scheduler.rs: thread_local! x1",
+    // G-ORBITAL-CORE-426: the installed island runner is !Send and lives on the thread that installed it
+    "orbital-core/crates/eval/src/evaluator/islands.rs: kernel_local! x1",
+];
+
+fn thread_bound(rel: &str, source: &str) -> Vec<String> {
+    let src = strip_test_blocks(source);
+    let mut out = Vec::new();
+    for token in THREAD_BOUND_TOKENS {
+        let n = src
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//") && !line.contains("macro_rules!") && line.contains(token))
+            .count();
+        if n > 0 {
+            out.push(format!("{rel}: {token} x{n}"));
+        }
+    }
+    out
+}
+
+#[test]
+fn thread_bound_flags_a_thread_local_and_passes_a_test_block_and_a_comment() {
+    assert_eq!(thread_bound("a.rs", "thread_local! {\n    static X: u8 = 0;\n}"), vec!["a.rs: thread_local! x1".to_string()]);
+    assert!(thread_bound("b.rs", "#[cfg(test)]\nmod t {\n    thread_local! { static X: u8 = 0; }\n}").is_empty());
+    assert!(thread_bound("c.rs", "// a thread_local! named here").is_empty());
+}
+
+#[test]
+fn no_kernel_state_is_bound_to_a_thread_outside_the_scheduler() {
+    fn walk(dir: &Path, crates: &Path, out: &mut Vec<String>) {
+        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let rel = path.strip_prefix(crates).unwrap().to_string_lossy().replace('\\', "/");
+            if path.is_dir() {
+                if !rel.contains("/kernel/scheduler") {
+                    walk(&path, crates, out);
+                }
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") && !rel.ends_with("_tests.rs") {
+                out.extend(thread_bound(&rel, &fs::read_to_string(&path).unwrap_or_default()));
+            }
+        }
+    }
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("crates dir").to_path_buf();
+    let mut found = Vec::new();
+    for layer in ["base", "eval", "runtime"] {
+        walk(&crates.join(format!("orbital-core/crates/{layer}/src")), &crates, &mut found);
+    }
+    let unlisted: Vec<&String> = found.iter().filter(|f| !THREAD_BOUND_STATE.contains(&f.as_str())).collect();
+    assert!(unlisted.is_empty(), "kernel state bound to a thread (move it to the Turn or the program snapshot): {unlisted:?}");
+    let stale: Vec<&&str> = THREAD_BOUND_STATE.iter().filter(|r| !found.iter().any(|f| f == **r)).collect();
+    assert!(stale.is_empty(), "no longer thread-bound, delete from THREAD_BOUND_STATE: {stale:?}");
 }

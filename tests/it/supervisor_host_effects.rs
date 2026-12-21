@@ -102,7 +102,7 @@ mod supervisor_host_effects {
         for (knob, v) in [("strategy", json!(strategy)), ("children", children)] {
             knobs.get_mut(knob).unwrap_or_else(|| panic!("config knob {knob}")).default = value(v);
         }
-        orbital_compiler::loader::register_source_lowerer(|path, _, _| orbital_test_support::lower_lolo_file(path));
+        orbital_compiler::loader::register_source_lowerer(|path, loader, _| orbital_test_support::lower_lolo_file_in(path, loader.reads()));
         let mut schema = orbital_compiler::phases::lazy::resolve_program_with_path(schema, &orbital_compiler::CompilerOptions::from_env(), Some(&atom))
             .unwrap_or_else(|e| panic!("std-supervisor resolves: {e}"))
             .0;
@@ -131,7 +131,7 @@ mod supervisor_host_effects {
             let handles = Arc::new(OsHandles::default());
             let answer: Arc<CompletionAnswerer> = {
                 let (handles, grants) = (handles.clone(), grants.clone());
-                Arc::new(move |request: &IoRequest| match request {
+                Arc::new(move |_: &_, request: &IoRequest| match request {
                     IoRequest::Os { .. } => {
                         answer_os(Some(&OsHost { grants: &grants, handles: &handles, secrets: None }), request)
                     }

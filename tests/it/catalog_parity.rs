@@ -32,7 +32,7 @@ fn workspace_root() -> PathBuf {
 
 fn packages() -> Result<Vec<orbital_core::behavior_packages::BehaviorPackage>, String> {
     static LOWERER: std::sync::Once = std::sync::Once::new();
-    LOWERER.call_once(|| orbital_compiler::loader::register_source_lowerer(|path, _, _| orbital_test_support::lower_lolo_file(path)));
+    LOWERER.call_once(|| orbital_compiler::loader::register_source_lowerer(|path, loader, _| orbital_test_support::lower_lolo_file_in(path, loader.reads())));
     let start = workspace_root();
     let user_store = orbital_core::behavior_packages::user_store_dir().unwrap_or_else(|| start.clone());
     orbital_core::behavior_packages::discover(&start, &user_store).map_err(|e| format!("behavior package discovery: {e:?}"))
@@ -827,7 +827,7 @@ fn project_friday_resolve_timing() {
     let parsed = started.elapsed();
     let resolved = orbital_compiler::phases::lazy::resolve_program_with_path(schema, &compiler, Some(&path));
     let total = started.elapsed();
-    let (schema, _) = resolved.unwrap();
+    let (schema, _, _) = resolved.unwrap();
     let traits: usize = schema.orbitals.iter().map(|o| o.traits.len()).sum();
     eprintln!("project-friday: parse {parsed:?}, resolve {:?}, total {total:?}; {} orbitals, {traits} traits", total - parsed, schema.orbitals.len());
 }

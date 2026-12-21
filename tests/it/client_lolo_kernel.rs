@@ -11,7 +11,7 @@ fn packages(rel: &str) -> PathBuf {
 }
 
 fn resolve(schema: OrbitalSchema, path: Option<&Path>) -> OrbitalSchema {
-    orbital_compiler::loader::register_source_lowerer(|path, _, _| orbital_test_support::lower_lolo_file(path));
+    orbital_compiler::loader::register_source_lowerer(|path, loader, _| orbital_test_support::lower_lolo_file_in(path, loader.reads()));
     let options = orbital_compiler::CompilerOptions::from_env();
     orbital_compiler::phases::lazy::resolve_program_with_path(schema, &options, path).unwrap_or_else(|e| panic!("resolve: {e}")).0
 }

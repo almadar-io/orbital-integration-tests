@@ -18,10 +18,10 @@ const FRIDAY_BOOT_LOAD: Duration = Duration::from_millis(3_500);
 fn friday_boot_program() -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../../packages/almadar-behaviors/behaviors/lolo/project-friday/organisms/project-friday.lolo");
-    orbital_compiler::loader::register_source_lowerer(|path, _, _| orbital_test_support::lower_lolo_file(path));
+    orbital_compiler::loader::register_source_lowerer(|path, loader, _| orbital_test_support::lower_lolo_file_in(path, loader.reads()));
     let options = orbital_compiler::CompilerOptions::from_env();
     let lowered = orbital_test_support::lower_lolo_file(&path).unwrap_or_else(|e| panic!("lower project-friday: {e}"));
-    let (schema, _lazy_pages_load_separately) = orbital_compiler::phases::lazy::resolve_program_with_path(lowered, &options, Some(&path))
+    let (schema, _lazy_pages_load_separately, _) = orbital_compiler::phases::lazy::resolve_program_with_path(lowered, &options, Some(&path))
         .unwrap_or_else(|e| panic!("resolve project-friday: {e}"));
     orbital_shell_typescript::client_program_orb(&schema).unwrap_or_else(|e| panic!("project-friday client program: {e}"))
 }

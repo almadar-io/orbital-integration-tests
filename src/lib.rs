@@ -78,7 +78,12 @@ pub fn installed_orb(prefix: &str, start: &Path, name: &str) -> PathBuf {
 /// The `orbital_compiler::loader::SourceLowerer` the `orb` binary registers,
 /// for tests whose loader reads a live (`.lolo`) behavior package.
 pub fn lower_lolo_file(path: &Path) -> Result<OrbitalSchema, String> {
-    orbital_lolo::lower_file(path).map_err(|e| e.to_string())
+    lower_lolo_file_in(path, &orbital_core::read_set::ReadRecorder::new())
+}
+
+/// [`lower_lolo_file`] noting the files the lowering reads on `reads`, as the loader that registers it records them.
+pub fn lower_lolo_file_in(path: &Path, reads: &orbital_core::read_set::ReadRecorder) -> Result<OrbitalSchema, String> {
+    orbital_lolo::lower_file(path, reads).map_err(|e| e.to_string())
 }
 
 /// The installed `prefix` package's `name` behavior as a schema: lowered from

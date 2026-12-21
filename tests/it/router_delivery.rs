@@ -51,7 +51,7 @@ fn threaded(kernel: &Arc<RuntimeKernel>, store: Arc<dyn EntitySource>) -> Arc<Os
     let handles = Arc::new(OsHandles::default());
     let sink = Arc::new(KernelCompletionSink::new(
         kernel.clone(),
-        Arc::new(move |request: &IoRequest| BlockingHost { source: store.as_ref(), service: None, substrate: None }.answer(request)),
+        Arc::new(move |_: &_, request: &IoRequest| BlockingHost { source: store.as_ref(), service: None, substrate: None }.answer(request)),
         Arc::new(|_: &_, _: &str, _: &Value, _: Option<&str>, _: Result<DispatchOutcomes, DispatchError>| {}),
     ));
     handles.completions.set_sink(sink);

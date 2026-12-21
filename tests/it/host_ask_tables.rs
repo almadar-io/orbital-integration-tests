@@ -40,7 +40,7 @@ fn every_shells_host_ask_table_lists_every_host_ask_once_under_its_own_host() {
 
 fn declared_contracts() -> Vec<String> {
     let spec = crates().join("../../packages/almadar-std/behaviors/lolo/spec/host/contracts.lolo");
-    let schema = orbital_lolo::lower_file(&spec).unwrap_or_else(|e| panic!("{}: {e:?}", spec.display()));
+    let schema = orbital_lolo::lower_file(&spec, &Default::default()).unwrap_or_else(|e| panic!("{}: {e:?}", spec.display()));
     let expects: Vec<_> = schema.orbitals.iter().flat_map(|orbital| orbital.expects.iter().flatten().cloned()).collect();
     let contracts = orbital_core::runtime::host_contract::HostContracts::from_expects(&expects, Default::default()).expect("the std contracts declare both events");
     contracts.names().map(str::to_string).collect()
