@@ -1013,7 +1013,7 @@ const WAITS_IN_PLACE: &[&str] = &[
     "orbital-core/crates/runtime/src/kernel/resumable/answer.rs: TurnBudget::off( x1",
     "orbital-core/crates/runtime/src/kernel/call.rs: .ready.wait( x3",
     "orbital-core/crates/runtime/src/kernel/call.rs: .ready.wait_for( x2",
-    "orbital-core/crates/runtime/src/kernel/process_drive.rs: TurnBudget::off( x4",
+    "orbital-core/crates/runtime/src/kernel/process_drive.rs: TurnBudget::off( x3",
 ];
 
 #[test]
