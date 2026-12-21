@@ -929,7 +929,7 @@ fn shells_do_not_reach_the_evaluator() {
 const WAIT_IN_PLACE_TOKENS: &[&str] = &[
     ".drain_until(",
     "wait_in_place(",
-    ".await_entry(",
+    "await_entry(",
     "await_served_entry(",
     "wait_on_host(",
     "wait_posted(",
@@ -945,10 +945,37 @@ const WAIT_IN_PLACE_TOKENS: &[&str] = &[
     "TurnBudget::off(",
     "acting().unwrap_or(",
     "Condvar::wait",
+    "drain_here_until(",
+    ".wait()",
+    "wait_for_a_child(",
 ];
 
+/// `source` without its test code, `#[cfg(all(test, ..))]` modules included.
+fn non_test(source: &str) -> String {
+    let lines: Vec<&str> = source.lines().collect();
+    let mut marked = String::with_capacity(source.len());
+    for (i, line) in lines.iter().enumerate() {
+        let t = line.trim();
+        if t == "#[cfg(test)]" || t.starts_with("#[cfg(all(test,") {
+            // a gated `mod x;` or `use` has no block; stripping from it would erase the next production block
+            if !lines.get(i + 1).is_some_and(|next| next.trim_end().ends_with(';')) {
+                marked.push_str("#[cfg(test)]\n");
+            }
+        } else {
+            marked.push_str(line);
+            marked.push('\n');
+        }
+    }
+    strip_test_blocks(&marked)
+}
+
+/// Files that hold only tests.
+fn is_test_file(rel: &str) -> bool {
+    rel.ends_with("_tests.rs") || rel.ends_with("/tests.rs")
+}
+
 fn waits_in_place(rel: &str, source: &str) -> Vec<String> {
-    let src = strip_test_blocks(source);
+    let src = non_test(source);
     let mut counts: Vec<(&str, usize)> = Vec::new();
     for line in src.lines() {
         let t = line.trim();
@@ -980,8 +1007,7 @@ const WAITS_IN_PLACE: &[&str] = &[
     "orbital-core/crates/runtime/src/kernel/dispatch.rs: .run_entry( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: .run_here( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: serve_queue_until( x1",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .await_entry( x2",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_entry( x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: await_entry( x2",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_here( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_here_to( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: await_served_entry( x1",
@@ -995,10 +1021,7 @@ const WAITS_IN_PLACE: &[&str] = &[
     "orbital-core/crates/runtime/src/kernel/inbound.rs: wait_on_host( x1",
     "orbital-core/crates/runtime/src/kernel/kernel_introspect.rs: .run_entry( x1",
     "orbital-core/crates/runtime/src/kernel/mount_barrier.rs: wait_on_host( x1",
-    "orbital-core/crates/runtime/src/kernel/owners.rs: .drain_until( x2",
-    "orbital-core/crates/runtime/src/kernel/owners.rs: serve_queue_until( x1",
-    "orbital-core/crates/runtime/src/kernel/owners.rs: serve_until( x3",
-    "orbital-core/crates/runtime/src/kernel/owners.rs: wait_in_place( x6",
+    "orbital-core/crates/runtime/src/kernel/owners.rs: wait_in_place( x1",
     "orbital-core/crates/runtime/src/kernel/session_life.rs: wait_in_place( x1",
     "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_entry( x5",
     "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_here( x1",
@@ -1014,6 +1037,23 @@ const WAITS_IN_PLACE: &[&str] = &[
     "orbital-core/crates/runtime/src/kernel/call.rs: .ready.wait( x3",
     "orbital-core/crates/runtime/src/kernel/call.rs: .ready.wait_for( x2",
     "orbital-core/crates/runtime/src/kernel/process_drive.rs: TurnBudget::off( x3",
+    "orbital-core/crates/runtime/src/client/bridge.rs: .wait() x2",
+    "orbital-core/crates/runtime/src/embed/server.rs: .wait() x1",
+    "orbital-core/crates/runtime/src/kernel/completion_route.rs: .wait() x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: .wait() x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: .wait() x3",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: wait_for_a_child( x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/units.rs: .wait() x2",
+    "orbital-core/crates/runtime/src/kernel/guests.rs: .wait() x2",
+    "orbital-core/crates/runtime/src/kernel/owners.rs: .wait() x1",
+    "orbital-core/crates/runtime/src/kernel/owners.rs: drain_here_until( x3",
+    "orbital-core/crates/runtime/src/kernel/session_life.rs: .wait() x1",
+    "orbital-core/crates/runtime/src/kernel/viewer_dispatch.rs: .wait() x2",
+    "orbital-core/crates/runtime/src/kernel/viewer_dispatch.rs: drain_here_until( x1",
+    // `.wait()` also sees the OS host's own blocking calls: read-ticket turns and child reaping, no kernel reply
+    "orbital-core/crates/runtime/src/host/os_host/fs/ops/files.rs: .wait() x1",
+    "orbital-core/crates/runtime/src/host/os_host/net.rs: .wait() x3",
+    "orbital-core/crates/runtime/src/host/os_host/process.rs: .wait() x4",
 ];
 
 #[test]
@@ -1024,6 +1064,11 @@ fn waits_in_place_flags_a_blocking_call_and_passes_a_definition_and_a_park() {
     );
     assert!(waits_in_place("b.rs", "    pub(super) fn await_served_entry(&self) {").is_empty());
     assert!(waits_in_place("c.rs", "    pool.send_front(who, turn);").is_empty());
+    assert_eq!(waits_in_place("e.rs", "    pool.drain_here_until(|| slot.ready());"), vec!["e.rs: drain_here_until( x1".to_string()]);
+    assert_eq!(waits_in_place("f.rs", "    let landed = self.slot.wait();"), vec!["f.rs: .wait() x1".to_string()]);
+    assert_eq!(waits_in_place("g.rs", "    self.wait_for_a_child(&waits)?;"), vec!["g.rs: wait_for_a_child( x1".to_string()]);
+    assert!(waits_in_place("h.rs", "#[cfg(all(test, feature = \"std\"))]\nmod t {\n    fn f() { reply.wait(); }\n}").is_empty());
+    assert_eq!(waits_in_place("i.rs", "#[cfg(test)]\nmod tests;\nfn f() {\n    reply.wait();\n}"), vec!["i.rs: .wait() x1".to_string()]);
     assert_eq!(
         waits_in_place("d.rs", "    a.await_served_entry(x);\n    b.await_served_entry(y);"),
         vec!["d.rs: await_served_entry( x2".to_string()]
@@ -1042,7 +1087,7 @@ fn nothing_waits_in_place_outside_the_scheduler() {
                     walk(&path, crates, out);
                 }
             } else if path.extension().and_then(|e| e.to_str()) == Some("rs")
-                && !rel.ends_with("_tests.rs")
+                && !is_test_file(&rel)
                 && !rel.contains("/kernel/scheduler")
             {
                 out.extend(waits_in_place(&rel, &fs::read_to_string(&path).unwrap_or_default()));
@@ -1194,4 +1239,68 @@ fn no_kernel_state_is_bound_to_a_thread_outside_the_scheduler() {
     assert!(unlisted.is_empty(), "kernel state bound to a thread (move it to the Turn or the program snapshot): {unlisted:?}");
     let stale: Vec<&&str> = THREAD_BOUND_STATE.iter().filter(|r| !found.iter().any(|f| f == **r)).collect();
     assert!(stale.is_empty(), "no longer thread-bound, delete from THREAD_BOUND_STATE: {stale:?}");
+}
+
+/// Tokens that start a thread or make a channel or Condvar: a second scheduler beside `kernel/scheduler` (pillar 2).
+const SECOND_SCHEDULER_TOKENS: &[&str] = &["thread::spawn(", "mpsc::channel(", "mpsc::sync_channel(", "Condvar::new("];
+
+/// The threads, channels and Condvars outside the scheduler and the OS host that exist today. Shrinks only.
+const SECOND_SCHEDULERS: &[&str] = &[
+    // the live feed's socket reader thread
+    "orbital-core/crates/runtime/src/client/http.rs: thread::spawn( x1",
+    // the channel carrying that reader's frames to the `LiveFeed`
+    "orbital-core/crates/runtime/src/client/http.rs: mpsc::channel( x1",
+    // `CallSlot::ready`, which a caller's thread blocks on for a call's reply
+    "orbital-core/crates/runtime/src/kernel/call.rs: Condvar::new( x1",
+    // `wait_for_a_child` parks its thread until a child's store call or owner reply is ready
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: Condvar::new( x1",
+    // `GuestWork::run` blocks on a later-form guest work to answer its ask in place
+    "orbital-core/crates/runtime/src/kernel/resumable/asks.rs: mpsc::channel( x1",
+];
+
+fn second_schedulers(rel: &str, source: &str) -> Vec<String> {
+    if rel.contains("/runtime/src/kernel/scheduler/") || rel.contains("/runtime/src/host/os_host/") || is_test_file(rel) {
+        return Vec::new();
+    }
+    let src = non_test(source);
+    SECOND_SCHEDULER_TOKENS
+        .iter()
+        .filter_map(|token| {
+            let n = src.lines().filter(|line| !line.trim_start().starts_with("//") && line.contains(token)).count();
+            (n > 0).then(|| format!("{rel}: {token} x{n}"))
+        })
+        .collect()
+}
+
+#[test]
+fn second_schedulers_flags_a_spawn_and_passes_the_scheduler_and_a_test_block() {
+    assert_eq!(second_schedulers("a.rs", "std::thread::spawn(move || run());"), vec!["a.rs: thread::spawn( x1".to_string()]);
+    assert!(second_schedulers("c/runtime/src/kernel/scheduler/pool.rs", "std::thread::spawn(f);").is_empty());
+    assert!(second_schedulers("b.rs", "#[cfg(all(test, unix))]\nmod t {\n    fn f() { std::thread::spawn(g); }\n}").is_empty());
+}
+
+#[test]
+fn no_thread_channel_or_condvar_outside_the_scheduler() {
+    fn walk(dir: &Path, crates: &Path, out: &mut Vec<String>) {
+        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let rel = path.strip_prefix(crates).unwrap().to_string_lossy().replace('\\', "/");
+            if path.is_dir() {
+                if path.file_name().and_then(|n| n.to_str()) != Some("tests") {
+                    walk(&path, crates, out);
+                }
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+                out.extend(second_schedulers(&rel, &fs::read_to_string(&path).unwrap_or_default()));
+            }
+        }
+    }
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("crates dir").to_path_buf();
+    let mut found = Vec::new();
+    for layer in ["base", "eval", "runtime", "tier", "codegen"] {
+        walk(&crates.join(format!("orbital-core/crates/{layer}/src")), &crates, &mut found);
+    }
+    let unlisted: Vec<&String> = found.iter().filter(|f| !SECOND_SCHEDULERS.contains(&f.as_str())).collect();
+    assert!(unlisted.is_empty(), "a second scheduler (give the work to the kernel scheduler): {unlisted:?}");
+    let stale: Vec<&&str> = SECOND_SCHEDULERS.iter().filter(|r| !found.iter().any(|f| f == **r)).collect();
+    assert!(stale.is_empty(), "no longer there, delete from SECOND_SCHEDULERS: {stale:?}");
 }
