@@ -104,7 +104,7 @@ mod channel_member_read_policy {
     fn ids_read_by(user: serde_json::Value) -> Vec<String> {
         let ctx = BindingContextBuilder::new().user(v(user)).build();
         let mut rows = rows();
-        apply_read_access(&mut rows, Some(&declared_read_policy()), None, &ctx, "ChannelMember");
+        apply_read_access(&mut rows, Some(&orbital_core::runtime::entity_access::Policy::new(declared_read_policy())), None, &ctx, "ChannelMember");
         rows.iter().filter_map(|r| r.get("id").and_then(|id| id.as_str()).map(str::to_string)).collect()
     }
 

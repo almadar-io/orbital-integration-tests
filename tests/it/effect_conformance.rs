@@ -35,12 +35,12 @@ fn kernel_answers(name: &str) -> bool {
         || is_theme_effect(name)
         || is_locale_effect(name)
         || DISPATCHED_NAMES.contains(&name)
-        || runs_on_known(name) == Some(RunsOn::Client)
+        || runs_on_known(name, &Default::default()) == Some(RunsOn::Client)
 }
 
 /// A client-run operator with no kernel variant reaches the client host as an ask naming it.
 fn is_asked_by_name(name: &str) -> bool {
-    runs_on_known(name) == Some(RunsOn::Client) && is_custom(name)
+    runs_on_known(name, &Default::default()) == Some(RunsOn::Client) && is_custom(name)
 }
 
 fn section<'a>(source: &'a str, start: &str, end: &str) -> &'a str {
