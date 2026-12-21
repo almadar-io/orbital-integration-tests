@@ -1146,8 +1146,6 @@ const THREAD_BOUND_STATE: &[&str] = &[
     "orbital-core/crates/runtime/src/drivers/tls/provider/random.rs: kernel_local! x1",
     // the scheduler's own budget
     "orbital-core/crates/runtime/src/kernel/scheduler.rs: thread_local! x1",
-    // G-ORBITAL-CORE-426: the installed island runner is !Send and lives on the thread that installed it
-    "orbital-core/crates/eval/src/evaluator/islands.rs: kernel_local! x1",
 ];
 
 fn thread_bound(rel: &str, source: &str) -> Vec<String> {
