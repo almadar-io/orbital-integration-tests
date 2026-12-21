@@ -94,7 +94,8 @@ pub fn installed_schema(prefix: &str, start: &Path, name: &str) -> OrbitalSchema
                 .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
             let mut schema: OrbitalSchema = orbital_core::json_value::from_json_str(&json)
                 .unwrap_or_else(|e| panic!("parse {}: {e}", path.display()));
-            orbital_core::stamp::ensure_stamped(&mut schema);
+            orbital_core::stamp::ensure_stamped(&mut schema)
+                .unwrap_or_else(|e| panic!("stamp {}: {e}", path.display()));
             schema
         }
     }
