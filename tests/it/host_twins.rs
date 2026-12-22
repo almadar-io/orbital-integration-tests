@@ -5,7 +5,6 @@
 //! exactly by one function for every host; a difference is a host defect (CLAUDE.md rule 8), never the scenario's.
 
 use orbital_core::effects::response::{EventRequest, EventResponse};
-use orbital_core::effects::RunTick;
 use orbital_core::embed::{EmbeddedServer, ServerProgress, ServerRefusal};
 use orbital_core::runtime::kernel::schedule::{RecordedEntry, RecordedMessage, Schedule};
 use orbital_core::runtime::DispatchClock;
@@ -336,13 +335,7 @@ impl TwinHost for ServerPlayed {
                 let mut ran = Vec::new();
                 for (orbital, ticks) in self.server.wake(at).ticks {
                     for fired in ticks {
-                        let request = EventRequest {
-                            event: orbital_core::tick_event_key(&fired.tick),
-                            run_tick: Some(RunTick { trait_name: fired.trait_name.clone(), tick: fired.tick }),
-                            target_trait: Some(fired.trait_name),
-                            ..Default::default()
-                        };
-                        ran.push(self.start(&orbital, request));
+                        ran.push(self.start(&orbital, orbital_core::embed::tick_request(&fired)));
                     }
                 }
                 ran

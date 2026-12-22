@@ -381,7 +381,7 @@
         "states": {
           "Beat": "idle"
         },
-        "nextWakeAt": 1767225602000,
+        "nextWakeAt": 1767225601050,
         "schedule": [
           {
             "process": "program",
