@@ -1016,11 +1016,7 @@ fn waits_in_place(rel: &str, source: &str) -> Vec<String> {
 }
 
 /// Kernel paths that still wait in place, with the count of call lines: each a defect (G-CROSS-1270), converted to a park. Shrinks only.
-const WAITS_IN_PLACE: &[&str] = &[
-    "orbital-core/crates/runtime/src/kernel/resumable/answer.rs: host_answer_scope( x1",
-    "orbital-core/crates/runtime/src/kernel/process_drive.rs: host_answer_scope( x2",
-    "orbital-core/crates/runtime/src/kernel/process_drive.rs: start_later_scope( x1",
-];
+const WAITS_IN_PLACE: &[&str] = &[];
 
 #[test]
 fn waits_in_place_flags_a_blocking_call_and_passes_a_definition_and_a_park() {
