@@ -694,7 +694,6 @@ fn no_new_direct_serde_json_deserialize_calls() {
         ("orbital-core/crates/base/src/program/ir/types/tests.rs", 1),
         ("orbital-core/crates/base/src/program/type_compat/compat_tests.rs", 1),
         ("orbital-core/crates/base/src/wire/blobs.rs", 1),
-        ("orbital-core/crates/runtime/src/client/bridge.rs", 1),
         ("orbital-core/crates/runtime/src/client/client_kernel/port_driver.rs", 2),
         ("orbital-core/crates/runtime/src/client/client_kernel/tests.rs", 3),
         ("orbital-core/crates/runtime/src/client/render_probe.rs", 1),
@@ -1194,4 +1193,88 @@ fn no_kernel_state_is_bound_to_a_thread_outside_the_scheduler() {
     assert!(unlisted.is_empty(), "kernel state bound to a thread (move it to the Turn or the program snapshot): {unlisted:?}");
     let stale: Vec<&&str> = THREAD_BOUND_STATE.iter().filter(|r| !found.iter().any(|f| f == **r)).collect();
     assert!(stale.is_empty(), "no longer thread-bound, delete from THREAD_BOUND_STATE: {stale:?}");
+}
+
+/// EXEC-BOUND-2, G-ORBITAL-CORE-453: a serialize failure read as an empty, default or null value. Files and counts that
+/// predate the wall; a count is lowered with the site it loses, never raised.
+const SWALLOWED_SERIALIZE: &[&str] = &[
+    "orbital-core/crates/base/src/host/agent_ports.rs: x3",
+    "orbital-core/crates/base/src/lang/theme/mod.rs: x1",
+    "orbital-core/crates/base/src/lang/theme/stylesheet/config.rs: x1",
+    "orbital-core/crates/base/src/program/type_compat/compat_type.rs: x1",
+    "orbital-core/crates/base/src/security/credential_grant.rs: x1",
+    "orbital-core/crates/base/src/wire/host_ask.rs: x1",
+    "orbital-core/crates/base/src/wire/row_set.rs: x1",
+    "orbital-core/crates/eval/src/evaluator/operators.rs: x2",
+    "orbital-core/crates/eval/src/evaluator/operators/arg_types.rs: x1",
+    "orbital-core/crates/eval/src/link/overrides.rs: x1",
+    "orbital-core/crates/eval/src/proof/confirm.rs: x1",
+    "orbital-core/crates/eval/src/proof/formula.rs: x1",
+    "orbital-core/crates/eval/src/proof/obligations/helpers.rs: x1",
+    "orbital-core/crates/eval/src/type_scope/declared_types.rs: x1",
+    "orbital-core/crates/eval/src/util/visit_key.rs: x1",
+    "orbital-core/crates/runtime/src/effects/live_push.rs: x4",
+    "orbital-core/crates/runtime/src/effects/response.rs: x1",
+    "orbital-core/crates/runtime/src/host/agent_ports.rs: x1",
+    "orbital-core/crates/runtime/src/host/kv_host.rs: x1",
+    "orbital-core/crates/runtime/src/kernel/config_forward.rs: x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch_trace.rs: x2",
+    "orbital-core/crates/runtime/src/kernel/guests.rs: x8",
+    "orbital-core/crates/runtime/src/kernel/kernel_index_tables.rs: x1",
+    "orbital-core/crates/runtime/src/kernel/kernel_introspect.rs: x1",
+    "orbital-core/crates/runtime/src/kernel/mounted_tree.rs: x1",
+    "orbital-core/crates/runtime/src/kernel/program_machine.rs: x1",
+    "orbital-core/crates/runtime/src/kernel/program_queries.rs: x1",
+    "orbital-core/crates/runtime/src/kernel/propositions.rs: x1",
+    "orbital-core/crates/runtime/src/kernel/step_replay.rs: x8",
+];
+
+fn swallowed_serialize(rel: &str, source: &str) -> Option<String> {
+    const WRITERS: &[&str] = &["serde_json::to_", "value_serialize::to_", "to_canonical_value("];
+    const SWALLOWS: &[&str] = &[".ok()", ".unwrap_or(", ".unwrap_or_default()", ".unwrap_or_else(|_| "];
+    let mut calls = String::new();
+    for line in strip_test_blocks(source).lines().map(str::trim).filter(|line| !line.starts_with("//")) {
+        if !line.starts_with('.') {
+            calls.push('\n');
+        }
+        calls.push_str(line);
+    }
+    let n = calls
+        .lines()
+        .filter(|line| WRITERS.iter().filter_map(|w| line.find(w)).min().is_some_and(|at| SWALLOWS.iter().any(|s| line[at..].contains(s))))
+        .count();
+    (n > 0).then(|| format!("{rel}: x{n}"))
+}
+
+#[test]
+fn swallowed_serialize_flags_a_dropped_failure_and_passes_a_returned_one() {
+    assert_eq!(swallowed_serialize("a.rs", "let v = serde_json::to_value(x)\n    .unwrap_or_default();"), Some("a.rs: x1".to_string()));
+    assert_eq!(swallowed_serialize("b.rs", "let v = serde_json::to_value(x)?;\nlet w = map.get(k).unwrap_or(&d);"), None);
+    assert_eq!(swallowed_serialize("c.rs", "#[cfg(test)]\nmod t {\n    fn f() { serde_json::to_value(1).ok(); }\n}"), None);
+}
+
+#[test]
+fn no_new_serialize_failure_is_read_as_an_empty_value() {
+    fn walk(dir: &Path, crates: &Path, out: &mut Vec<String>) {
+        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let rel = path.strip_prefix(crates).unwrap().to_string_lossy().replace('\\', "/");
+            if path.is_dir() {
+                walk(&path, crates, out);
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") && !rel.ends_with("tests.rs") {
+                out.extend(swallowed_serialize(&rel, &fs::read_to_string(&path).unwrap_or_default()));
+            }
+        }
+    }
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("crates dir").to_path_buf();
+    let mut found = Vec::new();
+    for root in ["orbital-core/crates/base/src", "orbital-core/crates/eval/src", "orbital-core/crates/runtime/src"] {
+        walk(&crates.join(root), &crates, &mut found);
+    }
+    found.sort();
+    let unlisted: Vec<&String> = found.iter().filter(|f| !SWALLOWED_SERIALIZE.contains(&f.as_str())).collect();
+    assert!(unlisted.is_empty(), "a serialize failure read as an empty value (return the error): {unlisted:#?}");
+    let stale: Vec<&&str> = SWALLOWED_SERIALIZE.iter().filter(|r| !found.iter().any(|f| f == **r)).collect();
+    assert!(stale.is_empty(), "lower or delete these entries of SWALLOWED_SERIALIZE: {stale:?}");
 }
