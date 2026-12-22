@@ -1463,6 +1463,10 @@ const HEAD_LIST_TOKENS: &[&str] = &[
     "const NAME_MAP_HEADS",
     "const NAME_VALUE_HEADS",
     "const NAME_INTRODUCING",
+    "const BLOCK_KEYWORDS",
+    "const TRAIT_END_HEADS",
+    "const STATE_END_HEADS",
+    "const ORBITAL_END_HEADS",
 ];
 
 #[test]
