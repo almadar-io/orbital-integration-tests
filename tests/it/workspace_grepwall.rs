@@ -418,9 +418,7 @@ fn core_test_code() -> String {
                 continue;
             }
             let text = fs::read_to_string(&path).unwrap_or_default();
-            let in_tests = path.components().any(|c| c.as_os_str() == "tests")
-                || name == "tests.rs"
-                || name.ends_with("_tests.rs");
+            let in_tests = path.components().any(|c| c.as_os_str() == "tests") || is_test_file(&path.to_string_lossy());
             out.push_str(if in_tests {
                 &text[..]
             } else {
@@ -694,7 +692,7 @@ fn no_new_direct_serde_json_deserialize_calls() {
         ("orbital-core/crates/base/src/program/ir/types/tests.rs", 1),
         ("orbital-core/crates/base/src/program/type_compat/compat_tests.rs", 1),
         ("orbital-core/crates/base/src/wire/blobs.rs", 1),
-        ("orbital-core/crates/runtime/src/client/client_kernel/port_driver.rs", 2),
+        ("orbital-core/crates/runtime/src/client/client_kernel/port_driver.rs", 1),
         ("orbital-core/crates/runtime/src/client/client_kernel/tests.rs", 3),
         ("orbital-core/crates/runtime/src/client/render_probe.rs", 1),
         ("orbital-core/crates/runtime/src/kernel/resumable/hosts.rs", 1),
@@ -972,8 +970,17 @@ fn non_test(source: &str) -> String {
 }
 
 /// Files that hold only tests.
-fn is_test_file(rel: &str) -> bool {
-    rel.ends_with("_tests.rs") || rel.ends_with("/tests.rs")
+pub(crate) fn is_test_file(rel: &str) -> bool {
+    rel.ends_with("_tests.rs") || rel.ends_with("/tests.rs") || rel.contains("/runtime/src/step_tests/")
+}
+
+#[test]
+fn the_step_tests_the_walls_skip_are_compiled_for_tests_only() {
+    let runtime = Path::new(env!("CARGO_MANIFEST_DIR")).join("../orbital-core/crates/runtime/src/lib.rs");
+    let source = fs::read_to_string(runtime).expect("the runtime's lib.rs reads");
+    assert!(source.contains("#[cfg(test)]\nmod step_tests;"), "step_tests is test code");
+    assert!(is_test_file("orbital-core/crates/runtime/src/step_tests/a.rs"));
+    assert!(!is_test_file("orbital-core/crates/runtime/src/kernel/steps.rs"), "control: kernel code is walled");
 }
 
 fn waits_in_place(rel: &str, source: &str) -> Vec<String> {
@@ -1004,7 +1011,6 @@ fn waits_in_place(rel: &str, source: &str) -> Vec<String> {
 const WAITS_IN_PLACE: &[&str] = &[
     "orbital-core/crates/runtime/src/kernel/client_leg.rs: .run_entry( x3",
     "orbital-core/crates/runtime/src/kernel/dispatch.rs: .run_entry( x1",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: .run_here( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: drain_here_until( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_here( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_here_to( x1",
@@ -1201,7 +1207,7 @@ fn no_kernel_state_is_bound_to_a_thread_outside_the_scheduler() {
                 if !rel.contains("/kernel/scheduler") {
                     walk(&path, crates, out);
                 }
-            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") && !rel.ends_with("_tests.rs") {
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") && !is_test_file(&rel) {
                 out.extend(thread_bound(&rel, &fs::read_to_string(&path).unwrap_or_default()));
             }
         }
@@ -1226,7 +1232,6 @@ const SWALLOWED_SERIALIZE: &[&str] = &[
     "orbital-core/crates/base/src/program/type_compat/compat_type.rs: x1",
     "orbital-core/crates/base/src/security/credential_grant.rs: x1",
     "orbital-core/crates/base/src/wire/host_ask.rs: x1",
-    "orbital-core/crates/base/src/wire/row_set.rs: x1",
     "orbital-core/crates/eval/src/evaluator/operators.rs: x2",
     "orbital-core/crates/eval/src/evaluator/operators/arg_types.rs: x1",
     "orbital-core/crates/eval/src/link/overrides.rs: x1",
@@ -1235,19 +1240,14 @@ const SWALLOWED_SERIALIZE: &[&str] = &[
     "orbital-core/crates/eval/src/proof/obligations/helpers.rs: x1",
     "orbital-core/crates/eval/src/type_scope/declared_types.rs: x1",
     "orbital-core/crates/eval/src/util/visit_key.rs: x1",
-    "orbital-core/crates/runtime/src/effects/live_push.rs: x4",
     "orbital-core/crates/runtime/src/effects/response.rs: x1",
     "orbital-core/crates/runtime/src/host/agent_ports.rs: x1",
     "orbital-core/crates/runtime/src/host/kv_host.rs: x1",
-    "orbital-core/crates/runtime/src/kernel/config_forward.rs: x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_trace.rs: x2",
-    "orbital-core/crates/runtime/src/kernel/guests.rs: x8",
-    "orbital-core/crates/runtime/src/kernel/kernel_index_tables.rs: x1",
     "orbital-core/crates/runtime/src/kernel/kernel_introspect.rs: x1",
     "orbital-core/crates/runtime/src/kernel/mounted_tree.rs: x1",
     "orbital-core/crates/runtime/src/kernel/program_machine.rs: x1",
-    "orbital-core/crates/runtime/src/kernel/program_queries.rs: x1",
     "orbital-core/crates/runtime/src/kernel/propositions.rs: x1",
     "orbital-core/crates/runtime/src/kernel/step_replay.rs: x8",
 ];
@@ -1284,7 +1284,7 @@ fn no_new_serialize_failure_is_read_as_an_empty_value() {
             let rel = path.strip_prefix(crates).unwrap().to_string_lossy().replace('\\', "/");
             if path.is_dir() {
                 walk(&path, crates, out);
-            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") && !rel.ends_with("tests.rs") {
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") && !is_test_file(&rel) {
                 out.extend(swallowed_serialize(&rel, &fs::read_to_string(&path).unwrap_or_default()));
             }
         }
@@ -1328,7 +1328,7 @@ fn rust_sites(tokens: &[&str]) -> Vec<String> {
     files
         .iter()
         .map(|(rel, text)| (rel.replace('\\', "/"), text))
-        .filter(|(rel, _)| !rel.contains("/tests/") && !rel.ends_with("/tests.rs") && !rel.ends_with("_tests.rs"))
+        .filter(|(rel, _)| !rel.contains("/tests/") && !is_test_file(rel))
         .flat_map(|(rel, text)| site_counts(&rel, &strip_test_blocks(text), tokens))
         .collect()
 }
@@ -1434,7 +1434,7 @@ const CONFIG_SIGIL_STRIPS: &[&str] = &[
     "orbital-core/crates/eval/src/type_scope/fired_events.rs: strip_prefix(\"@config.\") x1",
     "orbital-core/crates/eval/src/type_scope/trait_scopes.rs: strip_prefix(\"@config.\") x1",
     "orbital-core/crates/runtime/src/client/render_store.rs: strip_prefix(\"@config.\") x2",
-    "orbital-core/crates/runtime/src/kernel/config_forward.rs: strip_prefix(\"@config.\") x2",
+    "orbital-core/crates/runtime/src/kernel/config_forward.rs: strip_prefix(\"@config.\") x1",
     "orbital-lolo/src/check/registry.rs: strip_prefix(\"@config.\") x1",
     "orbital-lolo/src/lower/checks.rs: strip_prefix(\"@config.\") x3",
     "orbital-lolo/src/lower/type_helpers.rs: strip_prefix(\"@config.\") x1",
@@ -1795,7 +1795,7 @@ fn no_thread_channel_or_condvar_outside_the_scheduler() {
                 if path.file_name().and_then(|n| n.to_str()) != Some("tests") {
                     walk(&path, crates, out);
                 }
-            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") && !is_test_file(&rel) {
                 out.extend(second_schedulers(&rel, &fs::read_to_string(&path).unwrap_or_default()));
             }
         }
