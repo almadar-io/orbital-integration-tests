@@ -51,17 +51,7 @@ fn resolved(path: &Path, options: &GenerateOptions) -> orbital_core::OrbitalSche
 /// The sheet Rust's own generator paints for `schema`'s declared themes: the oracle a compile's `std-theme-boot` sheet equals.
 fn oracle_sheet(schema: &orbital_core::OrbitalSchema) -> orbital_core::runtime::theme::ThemeSheet {
     let declared = orbital_core::runtime::theme::program_theme_definitions(schema, orbital_core::runtime::theme::ThemePresets::installed());
-    let definitions = orbital_core::runtime::theme::program_themes(&declared);
-    orbital_core::runtime::theme::ThemeSheet {
-        css: orbital_core::runtime::theme::program_themes_css(&declared),
-        files: orbital_core::runtime::theme::theme_font_files(&definitions),
-        blocks: definitions
-            .iter()
-            .map(|t| orbital_core::runtime::theme::ThemeBlock { name: t.name.as_str().to_string(), css: orbital_core::runtime::theme::generate_theme_css(t) })
-            .collect(),
-        themes: definitions.iter().map(|t| t.name.as_str().to_string()).collect(),
-        definitions,
-    }
+    orbital_core::runtime::theme::ThemeSheet::painted(&declared)
 }
 
 /// Today's linked `orb compile` branch for `shell`, verbatim.

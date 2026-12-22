@@ -1139,7 +1139,7 @@ const THREAD_BOUND_STATE: &[&str] = &[
     "orbital-core/crates/base/src/program/schema/instantiate.rs: thread_local! x2",
     "orbital-core/crates/eval/src/type_scope/guaranteed_payload.rs: thread_local! x1",
     // immutable empty values
-    "orbital-core/crates/eval/src/evaluator/context.rs: kernel_local! x4",
+    "orbital-core/crates/eval/src/evaluator/context.rs: kernel_local! x1",
     "orbital-core/crates/eval/src/type_scope/declared_types.rs: thread_local! x1",
     // the TLS driver's seeded random source for one handshake
     "orbital-core/crates/runtime/src/drivers/tls/provider/random.rs: kernel_local! x1",
@@ -1277,4 +1277,345 @@ fn no_new_serialize_failure_is_read_as_an_empty_value() {
     assert!(unlisted.is_empty(), "a serialize failure read as an empty value (return the error): {unlisted:#?}");
     let stale: Vec<&&str> = SWALLOWED_SERIALIZE.iter().filter(|r| !found.iter().any(|f| f == **r)).collect();
     assert!(stale.is_empty(), "lower or delete these entries of SWALLOWED_SERIALIZE: {stale:?}");
+}
+
+/// `"rel: token xN"` per token found outside comment lines; a method chain split over lines is read as one line.
+fn site_counts(rel: &str, source: &str, tokens: &[&str]) -> Vec<String> {
+    let mut text = String::new();
+    for line in source.lines().map(str::trim).filter(|line| !line.starts_with("//")) {
+        if !line.starts_with('.') {
+            text.push('\n');
+        }
+        text.push_str(line);
+    }
+    tokens
+        .iter()
+        .filter_map(|token| {
+            let n = count(&text, token);
+            (n > 0).then(|| format!("{rel}: {token} x{n}"))
+        })
+        .collect()
+}
+
+/// [`site_counts`] over every production `.rs` file of the workspace: no `tests/` tree, test file or `#[cfg(test)]` block.
+fn rust_sites(tokens: &[&str]) -> Vec<String> {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("crates dir").to_path_buf();
+    let mut files = Vec::new();
+    rust_sources(&crates, &crates, &mut files);
+    files.sort();
+    files
+        .iter()
+        .map(|(rel, text)| (rel.replace('\\', "/"), text))
+        .filter(|(rel, _)| !rel.contains("/tests/") && !rel.ends_with("/tests.rs") && !rel.ends_with("_tests.rs"))
+        .flat_map(|(rel, text)| site_counts(&rel, &strip_test_blocks(text), tokens))
+        .collect()
+}
+
+/// [`site_counts`] over the TypeScript shell's production sources.
+fn shell_ts_sites(tokens: &[&str]) -> Vec<String> {
+    fn walk(dir: &Path, crates: &Path, tokens: &[&str], out: &mut Vec<String>) {
+        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            if path.is_dir() {
+                if !matches!(name, "node_modules" | "dist" | "pkg" | "target" | "test" | "tests" | "__tests__") && !name.starts_with('.') {
+                    walk(&path, crates, tokens, out);
+                }
+            } else if (name.ends_with(".ts") || name.ends_with(".tsx")) && !name.contains(".test.") {
+                let rel = path.strip_prefix(crates).unwrap().to_string_lossy().replace('\\', "/");
+                out.extend(site_counts(&rel, &fs::read_to_string(&path).unwrap_or_default(), tokens));
+            }
+        }
+    }
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("crates dir").to_path_buf();
+    let mut out = Vec::new();
+    walk(&crates.join("orbital-shell-typescript"), &crates, tokens, &mut out);
+    out
+}
+
+fn assert_ratchet(found: &[String], known: &[&str], rule: &str) {
+    let unlisted: Vec<&String> = found.iter().filter(|f| !known.contains(&f.as_str())).collect();
+    assert!(unlisted.is_empty(), "{rule}: {unlisted:#?}");
+    let stale: Vec<&&str> = known.iter().filter(|k| !found.iter().any(|f| f == **k)).collect();
+    assert!(stale.is_empty(), "{rule}; lower or delete these entries of its list: {stale:#?}");
+}
+
+const AUXILIARY_WALK_TOKENS: &[&str] = &["auxiliary_entities.iter()", "auxiliary_entities.iter_mut()"];
+
+/// G-ORBITAL-CORE-439: walks of an orbital's auxiliaries beside `Orbital::entity_refs()`. Shrinks only.
+const AUXILIARY_WALKS: &[&str] = &[
+    "orbital-cli/src/commands/program_host.rs: auxiliary_entities.iter() x1",
+    "orbital-cli/src/commands/program_host.rs: auxiliary_entities.iter_mut() x1",
+    "orbital-compiler/src/phases/enrich.rs: auxiliary_entities.iter_mut() x1",
+    "orbital-compiler/src/phases/inline/context.rs: auxiliary_entities.iter() x3",
+    "orbital-compiler/src/phases/inline/entity.rs: auxiliary_entities.iter() x1",
+    "orbital-compiler/src/phases/inline/entity.rs: auxiliary_entities.iter_mut() x2",
+    "orbital-compiler/src/phases/inline/mod.rs: auxiliary_entities.iter() x10",
+    "orbital-compiler/src/phases/inline/mod.rs: auxiliary_entities.iter_mut() x1",
+    "orbital-compiler/src/phases/inline/orbital.rs: auxiliary_entities.iter() x3",
+    "orbital-compiler/src/phases/inline/orbital.rs: auxiliary_entities.iter_mut() x1",
+    "orbital-compiler/src/phases/inline/qualify.rs: auxiliary_entities.iter_mut() x1",
+    "orbital-compiler/src/phases/inline/rewrite.rs: auxiliary_entities.iter() x2",
+    "orbital-compiler/src/phases/inline/sigil_types.rs: auxiliary_entities.iter() x1",
+    "orbital-compiler/src/phases/inline/trait.rs: auxiliary_entities.iter() x1",
+    "orbital-compiler/src/phases/lazy.rs: auxiliary_entities.iter() x2",
+    "orbital-compiler/src/phases/program/await_render.rs: auxiliary_entities.iter() x1",
+    "orbital-compiler/src/phases/resolve.rs: auxiliary_entities.iter() x1",
+    "orbital-compiler/src/phases/validation/expressions/effect/expected_types.rs: auxiliary_entities.iter() x1",
+    "orbital-compiler/src/phases/validation/mod.rs: auxiliary_entities.iter() x1",
+    "orbital-compiler/src/phases/validation/report.rs: auxiliary_entities.iter() x1",
+    "orbital-compiler/src/phases/validation/types/union_arms.rs: auxiliary_entities.iter() x1",
+    "orbital-core/crates/eval/src/stamp.rs: auxiliary_entities.iter() x1",
+    "orbital-core/crates/eval/src/type_scope/identity.rs: auxiliary_entities.iter() x1",
+    "orbital-core/crates/runtime/src/kernel/contract_query.rs: auxiliary_entities.iter() x2",
+    "orbital-core/crates/runtime/src/kernel/guests.rs: auxiliary_entities.iter_mut() x1",
+    "orbital-core/crates/runtime/src/kernel/load_check.rs: auxiliary_entities.iter() x1",
+    "orbital-core/crates/runtime/src/kernel/registration.rs: auxiliary_entities.iter() x5",
+    "orbital-lolo/src/lower/checks.rs: auxiliary_entities.iter() x1",
+    "orbital-lolo/src/unlower/mod.rs: auxiliary_entities.iter() x1",
+    "orbital-lolo/src/unlower/orbital.rs: auxiliary_entities.iter() x2",
+    "orbital-shell-rust/runtime/src/runtime.rs: auxiliary_entities.iter() x1",
+    "orbital-wasm/src/stored.rs: auxiliary_entities.iter() x1",
+];
+
+#[test]
+fn site_counts_reads_a_split_chain_and_passes_entity_refs_and_a_comment() {
+    assert_eq!(
+        site_counts("a.rs", "orbital\n    .auxiliary_entities\n    .iter()\n    .flatten();", AUXILIARY_WALK_TOKENS),
+        vec!["a.rs: auxiliary_entities.iter() x1".to_string()]
+    );
+    assert!(site_counts("b.rs", "for e in orbital.entity_refs() {}\n// auxiliary_entities.iter()", AUXILIARY_WALK_TOKENS).is_empty());
+}
+
+#[test]
+fn entity_refs_is_the_walk_of_an_orbitals_entities() {
+    let found: Vec<String> = rust_sites(AUXILIARY_WALK_TOKENS)
+        .into_iter()
+        .filter(|f| !f.starts_with("orbital-core/crates/base/src/program/schema/"))
+        .collect();
+    assert_ratchet(&found, AUXILIARY_WALKS, "walk entities with Orbital::entity_refs()/entity_refs_mut()");
+}
+
+const TRAIT_SIGIL_TOKENS: &[&str] = &["strip_prefix(\"@trait.\")"];
+
+#[test]
+fn trait_sigil_control_flags_a_strip_and_passes_the_owner_call() {
+    assert_eq!(site_counts("a.rs", "s.strip_prefix(\"@trait.\")?", TRAIT_SIGIL_TOKENS).len(), 1);
+    assert!(site_counts("b.rs", "trait_ref_name(s)?", TRAIT_SIGIL_TOKENS).is_empty());
+}
+
+#[test]
+fn the_trait_sigil_is_stripped_only_by_its_owner() {
+    assert_ratchet(
+        &rust_sites(TRAIT_SIGIL_TOKENS),
+        &["orbital-core/crates/base/src/program/schema/trait_use.rs: strip_prefix(\"@trait.\") x1"],
+        "read a trait reference with trait_ref_name/trait_ref_parts",
+    );
+}
+
+const CONFIG_SIGIL_TOKENS: &[&str] = &["strip_prefix(\"@config.\")"];
+
+/// Sites that strip the `@config.` sigil themselves. Shrinks only.
+const CONFIG_SIGIL_STRIPS: &[&str] = &[
+    "orbital-compiler/src/composition/compose_app.rs: strip_prefix(\"@config.\") x1",
+    "orbital-compiler/src/phases/inline/orbital.rs: strip_prefix(\"@config.\") x2",
+    "orbital-compiler/src/phases/inline/splice.rs: strip_prefix(\"@config.\") x1",
+    "orbital-compiler/src/phases/inline/trait.rs: strip_prefix(\"@config.\") x3",
+    "orbital-compiler/src/phases/program/await_render.rs: strip_prefix(\"@config.\") x2",
+    "orbital-compiler/src/phases/validation/circuit/emit_payload.rs: strip_prefix(\"@config.\") x1",
+    "orbital-compiler/src/phases/validation/expressions/effect/set.rs: strip_prefix(\"@config.\") x1",
+    "orbital-compiler/src/phases/validation/types/config_type.rs: strip_prefix(\"@config.\") x1",
+    "orbital-compiler/src/phases/validation/ui/page.rs: strip_prefix(\"@config.\") x1",
+    "orbital-compiler/src/phases/validation/ui/render_ui/mod.rs: strip_prefix(\"@config.\") x1",
+    "orbital-core/crates/base/src/program/schema/config_use.rs: strip_prefix(\"@config.\") x1",
+    "orbital-core/crates/base/src/program/schema/instantiate.rs: strip_prefix(\"@config.\") x2",
+    "orbital-core/crates/base/src/program/schema/types/events.rs: strip_prefix(\"@config.\") x1",
+    "orbital-core/crates/base/src/security/secrets.rs: strip_prefix(\"@config.\") x2",
+    "orbital-core/crates/eval/src/link/overrides.rs: strip_prefix(\"@config.\") x9",
+    "orbital-core/crates/eval/src/proof/mod.rs: strip_prefix(\"@config.\") x1",
+    "orbital-core/crates/eval/src/proof/obligations/exec.rs: strip_prefix(\"@config.\") x2",
+    "orbital-core/crates/eval/src/proof/obligations/helpers.rs: strip_prefix(\"@config.\") x2",
+    "orbital-core/crates/eval/src/type_scope/fired_events.rs: strip_prefix(\"@config.\") x1",
+    "orbital-core/crates/eval/src/type_scope/trait_scopes.rs: strip_prefix(\"@config.\") x1",
+    "orbital-core/crates/runtime/src/client/render_store.rs: strip_prefix(\"@config.\") x2",
+    "orbital-core/crates/runtime/src/kernel/config_forward.rs: strip_prefix(\"@config.\") x2",
+    "orbital-lolo/src/check/registry.rs: strip_prefix(\"@config.\") x1",
+    "orbital-lolo/src/lower/checks.rs: strip_prefix(\"@config.\") x3",
+    "orbital-lolo/src/lower/type_helpers.rs: strip_prefix(\"@config.\") x1",
+    "orbital-shell-typescript/src/backend/shared.rs: strip_prefix(\"@config.\") x1",
+    "orbital-shell-typescript/src/chrome/src/program.rs: strip_prefix(\"@config.\") x1",
+];
+
+#[test]
+fn config_sigil_control_flags_a_strip_and_passes_the_owner_call() {
+    assert_eq!(site_counts("a.rs", "s.strip_prefix(\"@config.\")?", CONFIG_SIGIL_TOKENS).len(), 1);
+    assert!(site_counts("b.rs", "config_token_name(s)?", CONFIG_SIGIL_TOKENS).is_empty());
+}
+
+#[test]
+fn no_new_site_strips_the_config_sigil() {
+    assert_ratchet(&rust_sites(CONFIG_SIGIL_TOKENS), CONFIG_SIGIL_STRIPS, "a new @config. strip");
+}
+
+const HEAD_LIST_TOKENS: &[&str] = &[
+    "const FIELD_BLOCK_HEADS",
+    "const EVENT_BLOCK_HEADS",
+    "const NAME_MAP_HEADS",
+    "const NAME_VALUE_HEADS",
+    "const NAME_INTRODUCING",
+];
+
+#[test]
+fn head_list_control_flags_a_second_list_and_passes_a_use() {
+    assert_eq!(site_counts("a.rs", "const NAME_MAP_HEADS: &[&str] = &[];", HEAD_LIST_TOKENS).len(), 1);
+    assert!(site_counts("b.rs", "use lolo_roles::NAME_MAP_HEADS;", HEAD_LIST_TOKENS).is_empty());
+}
+
+#[test]
+fn the_lolo_head_lists_live_in_lolo_roles() {
+    let known: Vec<String> = HEAD_LIST_TOKENS
+        .iter()
+        .map(|token| format!("orbital-core/crates/base/src/lang/lolo_roles.rs: {token} x1"))
+        .collect();
+    let known: Vec<&str> = known.iter().map(String::as_str).collect();
+    assert_ratchet(&rust_sites(HEAD_LIST_TOKENS), &known, "a lolo head list outside lolo_roles");
+}
+
+const THEME_BUNDLE_TOKENS: &[&str] = &["BundledFiles::from_theme_files"];
+
+fn outside_base(found: Vec<String>) -> Vec<String> {
+    found.into_iter().filter(|f| !f.starts_with("orbital-core/crates/base/")).collect()
+}
+
+#[test]
+fn theme_bundle_control_flags_a_call_outside_base_and_passes_one_inside() {
+    let call = "BundledFiles::from_theme_files(&files)";
+    assert_eq!(outside_base(site_counts("orbital-cli/src/a.rs", call, THEME_BUNDLE_TOKENS)).len(), 1);
+    assert!(outside_base(site_counts("orbital-core/crates/base/src/a.rs", call, THEME_BUNDLE_TOKENS)).is_empty());
+}
+
+#[test]
+fn theme_files_are_bundled_by_base_alone() {
+    let found = outside_base(rust_sites(THEME_BUNDLE_TOKENS));
+    assert!(found.is_empty(), "take the files from base's NativeBundle: {found:#?}");
+}
+
+const OPERAND_HELPER_TOKENS: &[&str] = &["fn refuse(", "fn guest_option(", "fn readable(", "fn readable<"];
+
+#[test]
+fn operand_helper_control_flags_a_second_definition_and_passes_a_call() {
+    assert_eq!(site_counts("a.rs", "fn refuse(message: String) {}", OPERAND_HELPER_TOKENS).len(), 1);
+    assert!(site_counts("b.rs", "return Err(refuse(message));", OPERAND_HELPER_TOKENS).is_empty());
+}
+
+#[test]
+fn eval_operand_helpers_have_one_home() {
+    const HOME: &str = "orbital-core/crates/eval/src/evaluator/operators/util.rs";
+    let found: Vec<String> = rust_sites(OPERAND_HELPER_TOKENS)
+        .into_iter()
+        .filter(|f| f.starts_with("orbital-core/crates/eval/src/"))
+        .collect();
+    let known: Vec<String> = ["fn refuse(", "fn guest_option(", "fn readable<"].iter().map(|token| format!("{HOME}: {token} x1")).collect();
+    let known: Vec<&str> = known.iter().map(String::as_str).collect();
+    assert_ratchet(&found, &known, "use operators::util");
+}
+
+const RECORD_BUILDER_TOKENS: &[&str] = &["fn record<const N"];
+
+/// Copies of base's `Value::record`. Shrinks only.
+const RECORD_BUILDERS: &[&str] = &[
+    "orbital-canvas/crates/render/src/gpu/mod.rs: fn record<const N x1",
+    "orbital-core/crates/base/src/program/value.rs: fn record<const N x1",
+    "orbital-core/crates/runtime/src/kernel/kernel_index_tables.rs: fn record<const N x1",
+    "orbital-core/crates/runtime/src/kernel/kernel_introspect.rs: fn record<const N x1",
+    "orbital-core/crates/runtime/src/kernel/mem_table.rs: fn record<const N x1",
+    "orbital-core/crates/runtime/src/kernel/owners/clock_submit.rs: fn record<const N x1",
+    "orbital-core/crates/runtime/src/kernel/owners/proc_submit.rs: fn record<const N x1",
+    "orbital-core/crates/runtime/src/kernel/owners/sched_submit.rs: fn record<const N x1",
+    "orbital-shell-os/templates/sel4-root-task/src/devices.rs: fn record<const N x1",
+    "orbital-shell-rust/runtime/src/runtime.rs: fn record<const N x1",
+];
+
+#[test]
+fn record_builder_control_flags_a_copy_and_passes_a_call() {
+    assert_eq!(site_counts("a.rs", "fn record<const N: usize>(f: [(&str, Value); N]) {}", RECORD_BUILDER_TOKENS).len(), 1);
+    assert!(site_counts("b.rs", "Value::record([(\"a\", v)])", RECORD_BUILDER_TOKENS).is_empty());
+}
+
+#[test]
+fn no_new_copy_of_the_record_builder() {
+    assert_ratchet(&rust_sites(RECORD_BUILDER_TOKENS), RECORD_BUILDERS, "build a record with Value::record");
+}
+
+const SHELL_DECISION_TOKENS: &[&str] = &[
+    "defaultPage",
+    "notFoundPage",
+    "nextViewerEpoch",
+    "indexOf('{')",
+    "indexOf(\"{\")",
+    "includes('program-not-held')",
+    "includes(\"program-not-held\")",
+    "?? entityType",
+];
+
+/// G-CROSS-1284 (routing and viewer epoch) and the `.lolo` editor's brace search. Shrinks only.
+const SHELL_DECISIONS: &[&str] = &[
+    "orbital-shell-typescript/core/index.ts: defaultPage x1",
+    "orbital-shell-typescript/core/index.ts: notFoundPage x1",
+    "orbital-shell-typescript/core/src/lolo-document/index.ts: indexOf('{') x2",
+    "orbital-shell-typescript/core/src/route-match.ts: defaultPage x1",
+    "orbital-shell-typescript/core/src/route-match.ts: notFoundPage x1",
+    "orbital-shell-typescript/templates/almadar-shell/packages/client/src/App.tsx: nextViewerEpoch x2",
+    "orbital-shell-typescript/templates/almadar-shell/packages/client/src/viewer-epoch.ts: nextViewerEpoch x1",
+];
+
+#[test]
+fn shell_decision_control_flags_a_fallback_and_passes_a_plain_read() {
+    assert_eq!(site_counts("a.ts", "const t = row.type ?? entityType;", SHELL_DECISION_TOKENS).len(), 1);
+    assert!(site_counts("b.ts", "const t = row.type;", SHELL_DECISION_TOKENS).is_empty());
+}
+
+#[test]
+fn the_typescript_shell_takes_no_new_decision_of_these_kinds() {
+    let mut found = shell_ts_sites(SHELL_DECISION_TOKENS);
+    found.sort();
+    assert_ratchet(&found, SHELL_DECISIONS, "the kernel states this; the shell must not decide it");
+}
+
+const SHELL_RUST_CODEC_TOKENS: &[&str] = &["serde_json::from_str", "fn base64_encode"];
+
+/// G-ORBITAL-CORE-206 in the Rust shell: direct parses that predate the wall. Shrinks only.
+const SHELL_RUST_CODECS: &[&str] = &[
+    "orbital-shell-rust/hosts/browser/src/lib.rs: serde_json::from_str x1",
+    "orbital-shell-rust/renderers/dioxus/src/bin/orbital-native-preview.rs: serde_json::from_str x1",
+    "orbital-shell-rust/runtime/dioxus/src/shell.rs: serde_json::from_str x1",
+];
+
+#[test]
+fn shell_rust_codec_control_flags_a_direct_parse_and_passes_the_kernel_door() {
+    assert_eq!(site_counts("a.rs", "serde_json::from_str(text)?", SHELL_RUST_CODEC_TOKENS).len(), 1);
+    assert!(site_counts("b.rs", "json_value::from_json_str(text)?; codec::base64_encode(b)", SHELL_RUST_CODEC_TOKENS).is_empty());
+}
+
+#[test]
+fn shell_rust_parses_and_encodes_through_the_kernel() {
+    let found: Vec<String> = rust_sites(SHELL_RUST_CODEC_TOKENS)
+        .into_iter()
+        .filter(|f| f.starts_with("orbital-shell-rust/"))
+        .collect();
+    assert_ratchet(&found, SHELL_RUST_CODECS, "use json_value::from_json_* and orbital_core::codec");
+}
+
+const COMMANDS_DEREF_TOKENS: &[&str] = &["DerefMut for Commands"];
+
+#[test]
+fn commands_deref_control_flags_the_impl_and_passes_another_type() {
+    assert_eq!(site_counts("a.rs", "impl std::ops::DerefMut for Commands {", COMMANDS_DEREF_TOKENS).len(), 1);
+    assert!(site_counts("b.rs", "impl std::ops::DerefMut for Canvas {", COMMANDS_DEREF_TOKENS).is_empty());
+}
+
+#[test]
+fn a_shared_command_list_is_mutated_only_through_make_mut() {
+    let found = rust_sites(COMMANDS_DEREF_TOKENS);
+    assert!(found.is_empty(), "call Commands::make_mut() where the list is changed: {found:#?}");
 }
