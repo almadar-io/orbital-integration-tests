@@ -129,9 +129,9 @@ mod supervisor_host_effects {
             let kernel = RuntimeKernel::new(RuntimeEnvironment::Server, store.clone(), KernelConfig::default());
             kernel.register_schema(schema).expect("register");
             let handles = Arc::new(OsHandles::default());
-            let answer: Arc<CompletionAnswerer> = {
+            let answer: Arc<dyn CompletionAnswerer> = {
                 let (handles, grants) = (handles.clone(), grants.clone());
-                Arc::new(move |_: &_, request: &IoRequest| match request {
+                crate::router_delivery::answers(move |_: &_, request: &IoRequest| match request {
                     IoRequest::Os { .. } => {
                         answer_os(Some(&OsHost { grants: &grants, handles: &handles, secrets: None }), request)
                     }

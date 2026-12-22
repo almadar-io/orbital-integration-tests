@@ -165,9 +165,9 @@ mod http1_listen_parity {
             let kernel = RuntimeKernel::new(RuntimeEnvironment::Server, store.clone(), config);
             kernel.register_schema(schema(&path, port, knobs)).expect("register");
             let handles = Arc::new(OsHandles::default());
-            let answer: Arc<CompletionAnswerer> = {
+            let answer: Arc<dyn CompletionAnswerer> = {
                 let (handles, grants, kernel) = (handles.clone(), grants.clone(), kernel.clone());
-                Arc::new(move |_: &_, request: &IoRequest| match request {
+                crate::router_delivery::answers(move |_: &_, request: &IoRequest| match request {
                     IoRequest::Os { .. } => {
                         answer_os(Some(&OsHost { grants: &grants, handles: &handles, secrets: None }), request)
                     }

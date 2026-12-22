@@ -7,7 +7,7 @@
 use orbital_core::effects::response::{EventRequest, EventResponse};
 use orbital_core::effects::RunTick;
 use orbital_core::embed::{EmbeddedServer, ServerProgress, ServerRefusal};
-use orbital_core::runtime::kernel::schedule::{RecordedEntry, Schedule};
+use orbital_core::runtime::kernel::schedule::{RecordedEntry, RecordedMessage, Schedule};
 use orbital_core::runtime::DispatchClock;
 use orbital_core::{Calendar, Value};
 use orbital_shell_rust::host::run::{mount_init_ran, ProtocolSide, RUN_ENTITY};
@@ -35,9 +35,9 @@ fn reported(host: &Host, outcomes: &[(String, ProcessEventResult)]) -> (Json, Js
     use orbital_core::effects::Effect;
     let owners = host.kernel().outcome_owners(outcomes);
     let (mut moved, mut emitted, mut rendered, mut states) = (Vec::new(), Vec::new(), Vec::new(), Map::new());
-    for ((trait_name, result), (owner, crossing)) in outcomes.iter().zip(owners) {
+    for ((trait_name, result), step) in outcomes.iter().zip(owners) {
         moved.push(json!({ "trait": trait_name, "event": result.event, "from": result.previous_state, "to": result.new_state,
-            "fired": result.executed, "owner": owner, "crossing": crossing }));
+            "fired": result.executed, "owner": step.owner.as_str(), "crossing": step.crossing }));
         states.insert(trait_name.clone(), json!(result.new_state));
         for effect in &result.effect_results {
             match &effect.effect {
@@ -147,7 +147,7 @@ impl Played {
                 let viewer = viewer.expect("an end names its viewer");
                 drop(self.live.remove(viewer).expect("the viewer's live stream is open"));
                 let deadline = Instant::now() + BOUND;
-                let ended = |played: &Self| played.schedule.recorded()[played.seen..].iter().any(|e| e.message == "end-session" && e.key.as_deref() == Some(viewer));
+                let ended = |played: &Self| played.schedule.recorded()[played.seen..].iter().any(|e| e.message == RecordedMessage::EndSession && e.key.as_deref() == Some(viewer));
                 while !self.host.kernel().session_ended(viewer) || !ended(self) {
                     assert!(Instant::now() < deadline, "{viewer}'s session never ended");
                     std::thread::sleep(Duration::from_millis(2));
@@ -351,7 +351,7 @@ impl TwinHost for ServerPlayed {
                 let viewer = viewer.expect("an end names its viewer");
                 assert!(self.server.close_live_stream(self.live.remove(viewer).expect("the viewer's live stream is open")));
                 let deadline = Instant::now() + BOUND;
-                let ended = |played: &Self| played.server.recorded_schedule()[played.seen..].iter().any(|e| e.message == "end-session" && e.key.as_deref() == Some(viewer));
+                let ended = |played: &Self| played.server.recorded_schedule()[played.seen..].iter().any(|e| e.message == RecordedMessage::EndSession && e.key.as_deref() == Some(viewer));
                 while !self.server.kernel().session_ended(viewer) || !ended(self) {
                     assert!(Instant::now() < deadline, "{viewer}'s session never ended");
                     std::thread::sleep(Duration::from_millis(2));

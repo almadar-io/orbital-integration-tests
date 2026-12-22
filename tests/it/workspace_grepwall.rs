@@ -697,7 +697,6 @@ fn no_new_direct_serde_json_deserialize_calls() {
         ("orbital-core/crates/runtime/src/client/client_kernel/port_driver.rs", 2),
         ("orbital-core/crates/runtime/src/client/client_kernel/tests.rs", 3),
         ("orbital-core/crates/runtime/src/client/render_probe.rs", 1),
-        ("orbital-core/crates/runtime/src/effects/live_push.rs", 1),
         ("orbital-core/crates/runtime/src/kernel/resumable/hosts.rs", 1),
         ("orbital-core/crates/runtime/src/kernel/step_replay.rs", 2),
         ("orbital-core/crates/runtime/src/kernel/trace_steps_tests.rs", 1),
@@ -928,7 +927,7 @@ fn shells_do_not_reach_the_evaluator() {
 const WAIT_IN_PLACE_TOKENS: &[&str] = &[
     ".drain_until(",
     "wait_in_place(",
-    ".await_entry(",
+    "await_entry(",
     "await_served_entry(",
     "wait_on_host(",
     "wait_posted(",
@@ -942,12 +941,43 @@ const WAIT_IN_PLACE_TOKENS: &[&str] = &[
     "woken.1.wait(",
     "answer.recv()",
     "TurnBudget::off(",
+    "host_answer_scope(",
+    "own_run_scope(",
+    "atomic_unit_scope(",
+    "start_later_scope(",
     "acting().unwrap_or(",
     "Condvar::wait",
+    "drain_here_until(",
+    ".wait()",
+    "wait_for_a_child(",
 ];
 
+/// `source` without its test code, `#[cfg(all(test, ..))]` modules included.
+fn non_test(source: &str) -> String {
+    let lines: Vec<&str> = source.lines().collect();
+    let mut marked = String::with_capacity(source.len());
+    for (i, line) in lines.iter().enumerate() {
+        let t = line.trim();
+        if t == "#[cfg(test)]" || t.starts_with("#[cfg(all(test,") {
+            // a gated `mod x;` or `use` has no block; stripping from it would erase the next production block
+            if !lines.get(i + 1).is_some_and(|next| next.trim_end().ends_with(';')) {
+                marked.push_str("#[cfg(test)]\n");
+            }
+        } else {
+            marked.push_str(line);
+            marked.push('\n');
+        }
+    }
+    strip_test_blocks(&marked)
+}
+
+/// Files that hold only tests.
+fn is_test_file(rel: &str) -> bool {
+    rel.ends_with("_tests.rs") || rel.ends_with("/tests.rs")
+}
+
 fn waits_in_place(rel: &str, source: &str) -> Vec<String> {
-    let src = strip_test_blocks(source);
+    let src = non_test(source);
     let mut counts: Vec<(&str, usize)> = Vec::new();
     for line in src.lines() {
         let t = line.trim();
@@ -973,46 +1003,35 @@ fn waits_in_place(rel: &str, source: &str) -> Vec<String> {
 /// Kernel paths that still wait in place, with the count of call lines: each a defect (G-CROSS-1270), converted to a park. Shrinks only.
 const WAITS_IN_PLACE: &[&str] = &[
     "orbital-core/crates/runtime/src/client/bridge.rs: wait_posted( x1",
-    "orbital-core/crates/runtime/src/embed/server.rs: wait_posted( x5",
     "orbital-core/crates/runtime/src/kernel/client_leg.rs: .run_entry( x3",
-    "orbital-core/crates/runtime/src/kernel/completion_route.rs: wait_posted( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch.rs: .run_entry( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: .run_here( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: serve_queue_until( x1",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .await_entry( x2",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_entry( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_here( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_here_to( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: await_served_entry( x1",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: wait_in_place( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: .run_here( x5",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: .run_here_to( x1",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: wait_in_place( x1",
-    "orbital-core/crates/runtime/src/kernel/guests.rs: await_served_entry( x2",
-    "orbital-core/crates/runtime/src/kernel/guests.rs: wait_posted( x1",
     "orbital-core/crates/runtime/src/kernel/here_runner.rs: serve_queue_until( x2",
-    "orbital-core/crates/runtime/src/kernel/inbound.rs: wait_on_host( x1",
-    "orbital-core/crates/runtime/src/kernel/kernel_introspect.rs: .run_entry( x1",
-    "orbital-core/crates/runtime/src/kernel/mount_barrier.rs: wait_on_host( x1",
-    "orbital-core/crates/runtime/src/kernel/owners.rs: .drain_until( x2",
-    "orbital-core/crates/runtime/src/kernel/owners.rs: serve_queue_until( x1",
-    "orbital-core/crates/runtime/src/kernel/owners.rs: serve_until( x3",
-    "orbital-core/crates/runtime/src/kernel/owners.rs: wait_in_place( x6",
-    "orbital-core/crates/runtime/src/kernel/session_life.rs: wait_in_place( x1",
     "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_entry( x5",
     "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_here( x1",
     "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_here_to( x1",
-    "orbital-core/crates/runtime/src/client/bridge.rs: TurnBudget::off( x1",
+    "orbital-core/crates/runtime/src/client/bridge.rs: host_answer_scope( x1",
     "orbital-core/crates/runtime/src/client/client_kernel.rs: .ready.wait( x1",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: woken.1.wait( x1",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: TurnBudget::off( x2",
-    "orbital-core/crates/runtime/src/kernel/completion_route.rs: TurnBudget::off( x1",
-    "orbital-core/crates/runtime/src/kernel/guests.rs: TurnBudget::off( x1",
-    "orbital-core/crates/runtime/src/kernel/resumable/asks.rs: answer.recv() x1",
-    "orbital-core/crates/runtime/src/kernel/resumable/answer.rs: TurnBudget::off( x1",
-    "orbital-core/crates/runtime/src/kernel/call.rs: .ready.wait( x3",
-    "orbital-core/crates/runtime/src/kernel/call.rs: .ready.wait_for( x2",
-    "orbital-core/crates/runtime/src/kernel/process_drive.rs: TurnBudget::off( x3",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: atomic_unit_scope( x1",
+    "orbital-core/crates/runtime/src/kernel/completion_route.rs: host_answer_scope( x1",
+    "orbital-core/crates/runtime/src/kernel/resumable/answer.rs: host_answer_scope( x1",
+    "orbital-core/crates/runtime/src/kernel/process_drive.rs: host_answer_scope( x2",
+    "orbital-core/crates/runtime/src/kernel/process_drive.rs: start_later_scope( x1",
+    "orbital-core/crates/runtime/src/client/bridge.rs: .wait() x2",
+    "orbital-core/crates/runtime/src/kernel/completion_route.rs: .wait() x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: .wait() x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: wait_for_a_child( x1",
+    "orbital-core/crates/runtime/src/kernel/owners.rs: drain_here_until( x2",
+    // `.wait()` also sees the OS host's own blocking calls: read-ticket turns and child reaping, no kernel reply
+    "orbital-core/crates/runtime/src/host/os_host/fs/ops/files.rs: .wait() x1",
+    "orbital-core/crates/runtime/src/host/os_host/net.rs: .wait() x2",
+    "orbital-core/crates/runtime/src/host/os_host/process.rs: .wait() x4",
 ];
 
 #[test]
@@ -1023,6 +1042,11 @@ fn waits_in_place_flags_a_blocking_call_and_passes_a_definition_and_a_park() {
     );
     assert!(waits_in_place("b.rs", "    pub(super) fn await_served_entry(&self) {").is_empty());
     assert!(waits_in_place("c.rs", "    pool.send_front(who, turn);").is_empty());
+    assert_eq!(waits_in_place("e.rs", "    pool.drain_here_until(|| slot.ready());"), vec!["e.rs: drain_here_until( x1".to_string()]);
+    assert_eq!(waits_in_place("f.rs", "    let landed = self.slot.wait();"), vec!["f.rs: .wait() x1".to_string()]);
+    assert_eq!(waits_in_place("g.rs", "    self.wait_for_a_child(&waits)?;"), vec!["g.rs: wait_for_a_child( x1".to_string()]);
+    assert!(waits_in_place("h.rs", "#[cfg(all(test, feature = \"std\"))]\nmod t {\n    fn f() { reply.wait(); }\n}").is_empty());
+    assert_eq!(waits_in_place("i.rs", "#[cfg(test)]\nmod tests;\nfn f() {\n    reply.wait();\n}"), vec!["i.rs: .wait() x1".to_string()]);
     assert_eq!(
         waits_in_place("d.rs", "    a.await_served_entry(x);\n    b.await_served_entry(y);"),
         vec!["d.rs: await_served_entry( x2".to_string()]
@@ -1041,7 +1065,7 @@ fn nothing_waits_in_place_outside_the_scheduler() {
                     walk(&path, crates, out);
                 }
             } else if path.extension().and_then(|e| e.to_str()) == Some("rs")
-                && !rel.ends_with("_tests.rs")
+                && !is_test_file(&rel)
                 && !rel.contains("/kernel/scheduler")
             {
                 out.extend(waits_in_place(&rel, &fs::read_to_string(&path).unwrap_or_default()));
@@ -1269,7 +1293,7 @@ fn no_new_serialize_failure_is_read_as_an_empty_value() {
     }
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("crates dir").to_path_buf();
     let mut found = Vec::new();
-    for root in ["orbital-core/crates/base/src", "orbital-core/crates/eval/src", "orbital-core/crates/runtime/src"] {
+    for root in ["orbital-core/crates/base/src", "orbital-core/crates/eval/src", "orbital-core/crates/runtime/src", "orbital-core/crates/tier/src"] {
         walk(&crates.join(root), &crates, &mut found);
     }
     found.sort();
@@ -1331,13 +1355,6 @@ fn shell_ts_sites(tokens: &[&str]) -> Vec<String> {
     let mut out = Vec::new();
     walk(&crates.join("orbital-shell-typescript"), &crates, tokens, &mut out);
     out
-}
-
-fn assert_ratchet(found: &[String], known: &[&str], rule: &str) {
-    let unlisted: Vec<&String> = found.iter().filter(|f| !known.contains(&f.as_str())).collect();
-    assert!(unlisted.is_empty(), "{rule}: {unlisted:#?}");
-    let stale: Vec<&&str> = known.iter().filter(|k| !found.iter().any(|f| f == **k)).collect();
-    assert!(stale.is_empty(), "{rule}; lower or delete these entries of its list: {stale:#?}");
 }
 
 const AUXILIARY_WALK_TOKENS: &[&str] = &["auxiliary_entities.iter()", "auxiliary_entities.iter_mut()"];
@@ -1622,4 +1639,392 @@ fn commands_deref_control_flags_the_impl_and_passes_another_type() {
 fn a_shared_command_list_is_mutated_only_through_make_mut() {
     let found = rust_sites(COMMANDS_DEREF_TOKENS);
     assert!(found.is_empty(), "call Commands::make_mut() where the list is changed: {found:#?}");
+}
+
+/// `(crates-relative path, text)` of every Rust file under `dirs`.
+fn sources_under(dirs: &[&str]) -> Vec<(String, String)> {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("crates dir").to_path_buf();
+    let mut files = Vec::new();
+    for dir in dirs {
+        rust_sources(&crates.join(dir), &crates, &mut files);
+    }
+    assert!(!files.is_empty(), "nothing scanned under {dirs:?}");
+    files
+}
+
+const RUNTIME_SRC: &str = "orbital-core/crates/runtime/src";
+
+fn code_lines(source: &str) -> impl Iterator<Item = &str> {
+    source.lines().filter(|line| !line.trim_start().starts_with("//"))
+}
+
+/// Exact-match ratchet: a new or grown site fails, and so does a listed one that shrank or is gone.
+fn assert_ratchet(found: &[String], known: &[&str], rule: &str) {
+    let unlisted: Vec<&String> = found.iter().filter(|f| !known.contains(&f.as_str())).collect();
+    assert!(unlisted.is_empty(), "{rule}: {unlisted:?}");
+    let stale: Vec<&&str> = known.iter().filter(|r| !found.iter().any(|f| f == **r)).collect();
+    assert!(stale.is_empty(), "{rule}: fewer than listed, shrink the list: {stale:?}");
+}
+
+/// Handle fields assigned under their own lock (G-ORBITAL-CORE-469): `kernel/handle_slot.rs` owns that shape. Shrinks only.
+const LOCKED_HANDLE_FIELDS: &[&str] = &[];
+
+fn locked_handle_fields(rel: &str, source: &str) -> Option<String> {
+    if rel.ends_with("/kernel/handle_slot.rs") {
+        return None;
+    }
+    let n = code_lines(source)
+        .filter(|line| line.contains("RwLock<Option<Arc<dyn ") || line.contains("Mutex<Option<Arc<dyn "))
+        .count();
+    (n > 0).then(|| format!("{rel} x{n}"))
+}
+
+#[test]
+fn no_new_locked_handle_field_outside_handle_slot() {
+    assert_eq!(locked_handle_fields("a.rs", "    h: Arc<RwLock<Option<Arc<dyn Host>>>>,"), Some("a.rs x1".to_string()));
+    assert_eq!(locked_handle_fields("x/kernel/handle_slot.rs", "    h: RwLock<Option<Arc<dyn Host>>>,"), None);
+    let found: Vec<String> = sources_under(&[RUNTIME_SRC]).iter().filter_map(|(rel, text)| locked_handle_fields(rel, text)).collect();
+    assert_ratchet(&found, LOCKED_HANDLE_FIELDS, "a handle behind its own lock (use kernel/handle_slot.rs, G-ORBITAL-CORE-469)");
+}
+
+fn reads_scratch_prefix(rel: &str, source: &str) -> bool {
+    !rel.ends_with("/kernel/viewer_scope.rs")
+        && code_lines(source).any(|line| line.contains("strip_prefix(SCRATCH_PREFIX)") || line.contains("strip_prefix(\"scratch-\")"))
+}
+
+/// Plan 3.16: only `kernel/viewer_scope.rs` reads a scratch session id apart.
+#[test]
+fn only_viewer_scope_parses_a_scratch_session_id() {
+    assert!(reads_scratch_prefix("a.rs", "let d = id.strip_prefix(SCRATCH_PREFIX);"));
+    assert!(reads_scratch_prefix("a.rs", "let d = id.strip_prefix(\"scratch-\");"));
+    let found: Vec<String> =
+        sources_under(&[RUNTIME_SRC]).into_iter().filter(|(rel, text)| reads_scratch_prefix(rel, text)).map(|(rel, _)| rel).collect();
+    assert!(found.is_empty(), "ask kernel/viewer_scope.rs about a scratch id: {found:?}");
+}
+
+/// Direct deserializes in the kernel's production code, past `json_value`'s depth bound (plan 3.16). Shrinks only.
+const KERNEL_DIRECT_DESERIALIZE: &[&str] = &[];
+
+fn direct_deserialize(rel: &str, source: &str) -> Option<String> {
+    if is_test_file(rel) || rel.ends_with("/json_value.rs") {
+        return None;
+    }
+    let src = non_test(source);
+    let n: usize = code_lines(&src)
+        .map(|line| ["str", "slice", "value"].iter().map(|k| count(line, &format!("serde_json::from_{k}"))).sum::<usize>())
+        .sum();
+    (n > 0).then(|| format!("{rel} x{n}"))
+}
+
+#[test]
+fn no_direct_deserialize_in_the_kernel() {
+    assert_eq!(direct_deserialize("a.rs", "let v: T = serde_json::from_value::<T>(x)?;"), Some("a.rs x1".to_string()));
+    assert_eq!(direct_deserialize("b.rs", "#[cfg(test)]\nmod t {\n    fn f() { serde_json::from_str(x); }\n}"), None);
+    let found: Vec<String> = sources_under(&["orbital-core/crates/runtime/src/kernel"])
+        .iter()
+        .filter_map(|(rel, text)| direct_deserialize(rel, text))
+        .collect();
+    assert_ratchet(&found, KERNEL_DIRECT_DESERIALIZE, "use json_value::from_json_*");
+}
+
+/// Whether `line` holds `name` as whole identifiers, so `serve_guest_leg_later` is not `serve_guest`.
+fn names_identifier(line: &str, name: &str) -> bool {
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    line.match_indices(name).any(|(at, _)| !line[..at].ends_with(ident) && !line[at + name.len()..].starts_with(ident))
+}
+
+/// The second guest entry paths, removed for one process per guest (pillar 2).
+const SECOND_GUEST_PATHS: &[&str] = &["post_guest_start", "post_guest_mount", "dispatch_served", "serve_guest", "GuestSession.served", "fn await_entry"];
+
+fn second_guest_paths(rel: &str, source: &str) -> Vec<String> {
+    let mut found: Vec<String> = code_lines(source)
+        .flat_map(|line| SECOND_GUEST_PATHS.iter().filter(move |name| names_identifier(line, name)))
+        .map(|name| format!("{rel}: {name}"))
+        .collect();
+    let served_field = code_lines(source)
+        .skip_while(|line| !line.contains("struct GuestSession {"))
+        .take_while(|line| *line != "}")
+        .any(|line| {
+            let field = line.trim_start();
+            let field = field.strip_prefix("pub(crate) ").or_else(|| field.strip_prefix("pub(super) ")).or_else(|| field.strip_prefix("pub ")).unwrap_or(field);
+            field.starts_with("served:")
+        });
+    if served_field {
+        found.push(format!("{rel}: GuestSession field `served`"));
+    }
+    found
+}
+
+#[test]
+fn no_second_guest_entry_path_returns() {
+    assert_eq!(second_guest_paths("a.rs", "    self.serve_guest(x);"), vec!["a.rs: serve_guest".to_string()]);
+    assert_eq!(second_guest_paths("b.rs", "    fn await_entry(&self) {"), vec!["b.rs: fn await_entry".to_string()]);
+    assert_eq!(
+        second_guest_paths("c.rs", "pub struct GuestSession {\n    pub(crate) served: bool,\n}"),
+        vec!["c.rs: GuestSession field `served`".to_string()]
+    );
+    assert!(second_guest_paths("d.rs", "    crate::kernel::serve_guest_leg_later(s);\n    Ok(fork.served())").is_empty());
+    let found: Vec<String> = sources_under(&[RUNTIME_SRC]).iter().flat_map(|(rel, text)| second_guest_paths(rel, text)).collect();
+    assert!(found.is_empty(), "a second guest entry path (post to the guest's own process): {found:?}");
+}
+
+/// Plan 3.16: no callback runs a reply off its turn.
+#[test]
+fn then_off_turn_does_not_return() {
+    let found: Vec<String> = sources_under(&[RUNTIME_SRC])
+        .into_iter()
+        .filter(|(_, text)| code_lines(text).any(|line| names_identifier(line, "fn then_off_turn")))
+        .map(|(rel, _)| rel)
+        .collect();
+    assert!(found.is_empty(), "then_off_turn runs a reply outside its owner's turn (park and resume): {found:?}");
+}
+
+/// Tokens that start a thread or make a channel or Condvar: a second scheduler beside `kernel/scheduler` (pillar 2).
+const SECOND_SCHEDULER_TOKENS: &[&str] = &["thread::spawn(", "mpsc::channel(", "mpsc::sync_channel(", "Condvar::new("];
+
+/// The threads, channels and Condvars outside the scheduler and the OS host that exist today. Shrinks only.
+const SECOND_SCHEDULERS: &[&str] = &[
+    // the live feed's socket reader thread
+    "orbital-core/crates/runtime/src/client/http.rs: thread::spawn( x1",
+    // the channel carrying that reader's frames to the `LiveFeed`
+    "orbital-core/crates/runtime/src/client/http.rs: mpsc::channel( x1",
+    // `CallSlot::ready`, which a caller's thread blocks on for a call's reply
+];
+
+fn second_schedulers(rel: &str, source: &str) -> Vec<String> {
+    if rel.contains("/runtime/src/kernel/scheduler/") || rel.contains("/runtime/src/host/os_host/") || is_test_file(rel) {
+        return Vec::new();
+    }
+    let src = non_test(source);
+    SECOND_SCHEDULER_TOKENS
+        .iter()
+        .filter_map(|token| {
+            let n = src.lines().filter(|line| !line.trim_start().starts_with("//") && line.contains(token)).count();
+            (n > 0).then(|| format!("{rel}: {token} x{n}"))
+        })
+        .collect()
+}
+
+#[test]
+fn second_schedulers_flags_a_spawn_and_passes_the_scheduler_and_a_test_block() {
+    assert_eq!(second_schedulers("a.rs", "std::thread::spawn(move || run());"), vec!["a.rs: thread::spawn( x1".to_string()]);
+    assert!(second_schedulers("c/runtime/src/kernel/scheduler/pool.rs", "std::thread::spawn(f);").is_empty());
+    assert!(second_schedulers("b.rs", "#[cfg(all(test, unix))]\nmod t {\n    fn f() { std::thread::spawn(g); }\n}").is_empty());
+}
+
+#[test]
+fn no_thread_channel_or_condvar_outside_the_scheduler() {
+    fn walk(dir: &Path, crates: &Path, out: &mut Vec<String>) {
+        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let rel = path.strip_prefix(crates).unwrap().to_string_lossy().replace('\\', "/");
+            if path.is_dir() {
+                if path.file_name().and_then(|n| n.to_str()) != Some("tests") {
+                    walk(&path, crates, out);
+                }
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+                out.extend(second_schedulers(&rel, &fs::read_to_string(&path).unwrap_or_default()));
+            }
+        }
+    }
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("crates dir").to_path_buf();
+    let mut found = Vec::new();
+    for layer in ["base", "eval", "runtime", "tier", "codegen"] {
+        walk(&crates.join(format!("orbital-core/crates/{layer}/src")), &crates, &mut found);
+    }
+    let unlisted: Vec<&String> = found.iter().filter(|f| !SECOND_SCHEDULERS.contains(&f.as_str())).collect();
+    assert!(unlisted.is_empty(), "a second scheduler (give the work to the kernel scheduler): {unlisted:?}");
+    let stale: Vec<&&str> = SECOND_SCHEDULERS.iter().filter(|r| !found.iter().any(|f| f == **r)).collect();
+    assert!(stale.is_empty(), "no longer there, delete from SECOND_SCHEDULERS: {stale:?}");
+}
+
+const SHELL_RUNTIME_SRC: &str = "orbital-shell-rust/runtime/src";
+
+/// Files under `dirs` whose production code has a line `banned` matches.
+fn banned_in(dirs: &[&str], banned: impl Fn(&str, &str) -> bool) -> Vec<String> {
+    sources_under(dirs)
+        .into_iter()
+        .filter(|(rel, text)| !is_test_file(rel) && code_lines(&non_test(text)).any(|line| banned(rel, line)))
+        .map(|(rel, _)| rel)
+        .collect()
+}
+
+/// Pillar 2: only the kernel scheduler knows what waits; no host condition count.
+#[test]
+fn no_host_condition_count_returns() {
+    let found = banned_in(&[RUNTIME_SRC, SHELL_RUNTIME_SRC], |_, line| line.contains("fn parked_in("));
+    assert!(found.is_empty(), "`parked_in` counts waits beside the scheduler: {found:?}");
+}
+
+/// Pillar 3: admission is the kernel's decision, never a shell gate.
+#[test]
+fn no_shell_made_admission_gate_returns() {
+    let found = banned_in(&[SHELL_RUNTIME_SRC], |_, line| line.contains("after_pending_end"));
+    assert!(found.is_empty(), "a shell admits or holds work itself: {found:?}");
+}
+
+/// EXEC-BOUND (one implementation): the owed-reply drop guard is the kernel's alone.
+#[test]
+fn no_shell_copy_of_the_owed_drop_guard() {
+    let found = banned_in(&[SHELL_RUNTIME_SRC], |_, line| line.contains("struct Owed<"));
+    assert!(found.is_empty(), "a second owed drop guard in the shell: {found:?}");
+}
+
+/// EXEC-BOUND (broken state is never read as empty): a failed secret read is not an absent secret.
+#[test]
+fn no_shell_secret_failure_is_read_as_absent() {
+    let found = banned_in(&[SHELL_RUNTIME_SRC], |_, line| {
+        line.split_once(".secret(").is_some_and(|(_, rest)| rest.contains(".ok().flatten()"))
+    });
+    assert!(found.is_empty(), "return the secret store's error: {found:?}");
+}
+
+/// Pillar 1: mailbox order belongs to the owner; only `kernel/owners.rs` deposits at the front.
+#[test]
+fn only_owners_deposits_at_the_front() {
+    let found = banned_in(&[RUNTIME_SRC, SHELL_RUNTIME_SRC], |rel, line| {
+        !rel.ends_with("/kernel/owners.rs") && line.contains("Deposit::Front")
+    });
+    assert!(found.is_empty(), "a front deposit outside the mailbox's owner: {found:?}");
+}
+
+fn host_made_lineage_condition(rel: &str, line: &str) -> bool {
+    (rel.ends_with("/kernel/mount_barrier.rs") && line.contains("Fn(usize"))
+        || (rel.starts_with(SHELL_RUNTIME_SRC) && (line.contains("open <=") || line.contains("open() <=")))
+}
+
+/// Pillar 3: a lineage waits on a kernel-named `Until`, never on a host-made condition.
+#[test]
+fn no_host_made_lineage_condition_returns() {
+    assert!(host_made_lineage_condition("x/kernel/mount_barrier.rs", "pub fn when(&self, ready: impl Fn(usize) -> bool, wake: Wake) {"));
+    assert!(host_made_lineage_condition("orbital-shell-rust/runtime/src/runtime.rs", "if open <= held {"));
+    assert!(!host_made_lineage_condition("x/kernel/mount_barrier.rs", "pub fn when(&self, until: Until, wake: Wake) {"));
+    let found = banned_in(&[RUNTIME_SRC, SHELL_RUNTIME_SRC], host_made_lineage_condition);
+    assert!(found.is_empty(), "name the condition in the kernel (`Until`): {found:?}");
+}
+
+/// A mechanism deleted for the three pillars that `line` brings back.
+fn deleted_mechanism(rel: &str, line: &str) -> Option<&'static str> {
+    let shell = rel.starts_with(SHELL_RUNTIME_SRC);
+    [
+        ("fn call_unit", names_identifier(line, "fn call_unit")),
+        ("PendingCall::wait", names_identifier(line, "PendingCall::wait")),
+        ("shell fn tick_answer", shell && names_identifier(line, "fn tick_answer")),
+        ("fn replay_hostless", names_identifier(line, "fn replay_hostless")),
+        ("answer_store_ask_here", names_identifier(line, "answer_store_ask_here")),
+        ("kernel-wide client_run slot", line.contains(".client_run") || (names_identifier(line, "client_run:") && line.contains("Mutex<"))),
+        ("OnIdle::Block outside the scheduler", !rel.contains("/kernel/scheduler/") && line.contains("OnIdle::Block")),
+        ("RouteFacts", names_identifier(line, "RouteFacts")),
+        (
+            "wait_in_place outside host_wait",
+            line.contains("pub(crate) fn wait_in_place(")
+                || line.contains("pub fn wait_in_place(")
+                || (!rel.ends_with("/kernel/scheduler/host_wait.rs") && line.contains("fn wait_in_place("))
+                || (!rel.contains("/kernel/scheduler/") && line.contains("wait_in_place(")),
+        ),
+        ("fn partition_later", names_identifier(line, "fn partition_later")),
+        ("fn run_entry_later", names_identifier(line, "fn run_entry_later")),
+        ("fn answer_in_due_order", names_identifier(line, "fn answer_in_due_order")),
+        ("end_session_now without its reply", line.contains("end_session_now(&session)")),
+        ("kernel releases live items", rel.ends_with("/kernel/dispatch_own.rs") && line.contains("live_release(")),
+        (
+            "abandoned flight releases one entry",
+            rel.ends_with("/kernel/here_runner.rs") && line.contains("take_asked(token, |_| true).is_some()"),
+        ),
+    ]
+    .into_iter()
+    .find_map(|(name, hit)| hit.then_some(name))
+}
+
+#[test]
+fn no_deleted_mechanism_returns() {
+    let shell = "orbital-shell-rust/runtime/src/runtime.rs";
+    for (rel, line, name) in [
+        ("a.rs", "    fn call_unit(&self) {", "fn call_unit"),
+        ("a.rs", "    PendingCall::wait(pending)", "PendingCall::wait"),
+        (shell, "    fn tick_answer(&self) {", "shell fn tick_answer"),
+        ("a.rs", "    fn replay_hostless(", "fn replay_hostless"),
+        ("a.rs", "    self.answer_store_ask_here(&ask);", "answer_store_ask_here"),
+        ("a.rs", "    *self.introspect.client_run.lock() = None;", "kernel-wide client_run slot"),
+        ("a.rs", "    client_run: Mutex<Option<u8>>,", "kernel-wide client_run slot"),
+        ("a.rs", "    OnIdle::Block(block)", "OnIdle::Block outside the scheduler"),
+        ("a.rs", "    route: Option<Arc<RouteFacts>>,", "RouteFacts"),
+        ("a.rs", "    wait_in_place(Some(pool), what, ready, block)", "wait_in_place outside host_wait"),
+        ("x/kernel/scheduler/host_wait.rs", "pub(crate) fn wait_in_place(", "wait_in_place outside host_wait"),
+        ("a.rs", "    fn partition_later(&self) {", "fn partition_later"),
+        ("a.rs", "    fn run_entry_later(&self) {", "fn run_entry_later"),
+        ("a.rs", "    fn answer_in_due_order(&self) {", "fn answer_in_due_order"),
+        ("a.rs", "    kernel.end_session_now(&session)", "end_session_now without its reply"),
+        ("x/kernel/dispatch_own.rs", "    kernel.live_release(item)", "kernel releases live items"),
+        ("x/kernel/here_runner.rs", "    self.take_asked(token, |_| true).is_some()", "abandoned flight releases one entry"),
+    ] {
+        assert_eq!(deleted_mechanism(rel, line), Some(name), "{line}");
+    }
+    assert_eq!(deleted_mechanism("x/kernel/owners/clock_submit.rs", "fn tick_answer(t: String) -> Value {"), None);
+    assert_eq!(deleted_mechanism("a.rs", "    fn send_unit_call(&self) { let client_run = true; }"), None);
+    let found: Vec<String> = sources_under(&[RUNTIME_SRC, SHELL_RUNTIME_SRC])
+        .iter()
+        .filter(|(rel, _)| !is_test_file(rel))
+        .flat_map(|(rel, text)| {
+            code_lines(&non_test(text))
+                .filter_map(|line| deleted_mechanism(rel, line).map(|name| format!("{rel}: {name}")))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(found.is_empty(), "a deleted mechanism is back: {found:?}");
+    for (rel, text) in sources_under(&[SHELL_RUNTIME_SRC]) {
+        assert!(!item_has(&text, "fn hold_for_lolo", "lolo_ticks.is_some()"), "{rel}: hold_for_lolo routes due ticks by `lolo_ticks`");
+    }
+}
+
+/// Whether the item opened by a line holding `opener`, up to the closing brace at that line's indent, has a line `banned` matches.
+fn item_has(source: &str, opener: &str, banned: &str) -> bool {
+    let mut close: Option<String> = None;
+    for line in code_lines(source) {
+        match &close {
+            None if line.contains(opener) => {
+                close = Some(format!("{}}}", &line[..line.len() - line.trim_start().len()]));
+            }
+            None => {}
+            Some(end) if line == end => close = None,
+            Some(_) if line.contains(banned) => return true,
+            Some(_) => {}
+        }
+    }
+    false
+}
+
+/// A caller parks on a sent call and reads it once landed; and whether an effect was settled as it ran is decided for every
+/// effect by name, so a new one cannot inherit an answer.
+#[test]
+fn no_waiting_pending_call_and_no_catch_all_in_resolved_when_run() {
+    assert!(item_has("impl PendingCall {\n    fn wait(self) {}\n}", "impl PendingCall {", "fn wait("));
+    assert!(!item_has("impl PendingCall {\n}\nfn wait(self) {}", "impl PendingCall {", "fn wait("));
+    assert!(item_has("fn resolved_when_run(e: &Effect) -> bool {\n    match e {\n        _ => true,\n    }\n}", "fn resolved_when_run", "_ =>"));
+    assert!(!item_has("fn resolved_when_run() {\n}\nfn f() {\n    _ => 1\n}", "fn resolved_when_run", "_ =>"));
+    let files = sources_under(&[RUNTIME_SRC]);
+    assert!(files.iter().any(|(_, text)| text.contains("impl PendingCall {")), "PendingCall moved: move this wall with it");
+    assert!(files.iter().any(|(_, text)| text.contains("fn resolved_when_run")), "resolved_when_run moved: move this wall with it");
+    for (rel, text) in &files {
+        assert!(!item_has(text, "impl PendingCall {", "fn wait("), "{rel}: PendingCall waits (park and resume)");
+        assert!(!item_has(text, "fn resolved_when_run", "_ =>"), "{rel}: resolved_when_run has a catch-all arm");
+    }
+}
+
+/// Code kept alive on wasm32 only by an `allow(dead_code)`. Shrinks only.
+const WASM_DEAD_CODE: &[&str] = &[
+    "orbital-core/crates/runtime/src/client/bridge.rs x1",
+    "orbital-core/crates/runtime/src/kernel/owners.rs x2",
+];
+
+fn wasm_dead_code(rel: &str, source: &str) -> Option<String> {
+    let n = code_lines(source).filter(|line| line.contains("cfg_attr(target_arch = \"wasm32\", allow(dead_code))")).count();
+    (n > 0).then(|| format!("{rel} x{n}"))
+}
+
+#[test]
+fn no_new_dead_code_allowed_on_wasm() {
+    assert_eq!(wasm_dead_code("a.rs", "#[cfg_attr(target_arch = \"wasm32\", allow(dead_code))]"), Some("a.rs x1".to_string()));
+    let found: Vec<String> = sources_under(&[RUNTIME_SRC]).iter().filter_map(|(rel, text)| wasm_dead_code(rel, text)).collect();
+    assert_ratchet(&found, WASM_DEAD_CODE, "gate the item to the targets that use it");
 }

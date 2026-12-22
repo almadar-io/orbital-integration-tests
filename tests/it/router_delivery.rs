@@ -13,6 +13,26 @@ use serde_json::json;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use orbital_core::runtime::kernel::Answering;
+use orbital_core::runtime::os_host::completion::CompletionAnswerer;
+use orbital_core::runtime::resumable::LaterDone;
+
+struct Answers<F>(F);
+
+impl<F: Fn(&Answering, &IoRequest) -> IoAnswer + Send + Sync> CompletionAnswerer for Answers<F> {
+    fn answer(&self, ask: &Answering, request: &IoRequest) -> IoAnswer {
+        (self.0)(ask, request)
+    }
+
+    fn start_later(&self, _: &RuntimeKernel, ask: &Answering, request: &IoRequest, done: LaterDone) {
+        done(self.answer(ask, request));
+    }
+}
+
+pub(crate) fn answers<F: Fn(&Answering, &IoRequest) -> IoAnswer + Send + Sync + 'static>(answer: F) -> Arc<dyn CompletionAnswerer> {
+    Arc::new(Answers(answer))
+}
+
 fn program() -> OrbitalSchema {
     serde_json::from_value(json!({
         "name": "placed",
@@ -51,7 +71,7 @@ fn threaded(kernel: &Arc<RuntimeKernel>, store: Arc<dyn EntitySource>) -> Arc<Os
     let handles = Arc::new(OsHandles::default());
     let sink = Arc::new(KernelCompletionSink::new(
         kernel.clone(),
-        Arc::new(move |_: &_, request: &IoRequest| BlockingHost { source: store.as_ref(), service: None, substrate: None }.answer(request)),
+        answers(move |_: &_, request: &IoRequest| BlockingHost { source: store.as_ref(), service: None, substrate: None }.answer(request)),
         Arc::new(|_: &_, _: &str, _: &Value, _: Option<&str>, _: Result<DispatchOutcomes, DispatchError>| {}),
     ));
     handles.completions.set_sink(sink);

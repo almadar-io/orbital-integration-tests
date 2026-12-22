@@ -297,7 +297,9 @@
             "continue",
             "end-session",
             "guest-tick-pass",
-            "pass"
+            "pass",
+            "host-run",
+            "drop"
           ],
           "description": "The OwnerMessage kind, spelled as OwnerMessage::point spells it."
         },
