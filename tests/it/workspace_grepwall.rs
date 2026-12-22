@@ -1148,7 +1148,6 @@ const THREAD_BOUND_STATE: &[&str] = &[
     "orbital-core/crates/eval/src/type_scope/guaranteed_payload.rs: thread_local! x1",
     // immutable empty values
     "orbital-core/crates/eval/src/evaluator/context.rs: kernel_local! x1",
-    "orbital-core/crates/eval/src/type_scope/declared_types.rs: thread_local! x1",
     // the TLS driver's seeded random source for one handshake
     "orbital-core/crates/runtime/src/drivers/tls/provider/random.rs: kernel_local! x1",
     // the scheduler's own budget
