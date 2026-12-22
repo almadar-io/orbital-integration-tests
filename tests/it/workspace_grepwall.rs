@@ -1003,17 +1003,15 @@ fn waits_in_place(rel: &str, source: &str) -> Vec<String> {
 
 /// Kernel paths that still wait in place, with the count of call lines: each a defect (G-CROSS-1270), converted to a park. Shrinks only.
 const WAITS_IN_PLACE: &[&str] = &[
-    "orbital-core/crates/runtime/src/client/bridge.rs: wait_posted( x1",
     "orbital-core/crates/runtime/src/kernel/client_leg.rs: .run_entry( x3",
     "orbital-core/crates/runtime/src/kernel/dispatch.rs: .run_entry( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: .run_here( x1",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: serve_queue_until( x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: drain_here_until( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_here( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_here_to( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: await_served_entry( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: .run_here( x5",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: .run_here_to( x1",
-    "orbital-core/crates/runtime/src/kernel/here_runner.rs: serve_queue_until( x2",
     "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_entry( x5",
     "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_here( x1",
     "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_here_to( x1",
@@ -1024,7 +1022,7 @@ const WAITS_IN_PLACE: &[&str] = &[
     "orbital-core/crates/runtime/src/kernel/resumable/answer.rs: host_answer_scope( x1",
     "orbital-core/crates/runtime/src/kernel/process_drive.rs: host_answer_scope( x2",
     "orbital-core/crates/runtime/src/kernel/process_drive.rs: start_later_scope( x1",
-    "orbital-core/crates/runtime/src/client/bridge.rs: .wait() x2",
+    "orbital-core/crates/runtime/src/client/bridge.rs: .wait() x1",
     "orbital-core/crates/runtime/src/kernel/completion_route.rs: .wait() x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: .wait() x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: wait_for_a_child( x1",
@@ -1517,7 +1515,26 @@ fn no_host_made_lineage_condition_returns() {
 /// A mechanism deleted for the three pillars that `line` brings back.
 fn deleted_mechanism(rel: &str, line: &str) -> Option<&'static str> {
     let shell = rel.starts_with(SHELL_RUNTIME_SRC);
+    let kernel = rel.contains("/kernel/") || rel.ends_with("/kernel.rs");
+    let code = line.trim_start();
     [
+        (
+            "Turn derefs to the kernel",
+            kernel && code.starts_with("impl") && code.split_once("Deref for ").is_some_and(|(_, of)| names_identifier(of, "Turn")),
+        ),
+        ("Deref target RuntimeKernel", kernel && code.starts_with("type Target") && names_identifier(code, "RuntimeKernel")),
+        ("fn callee_asks_host", kernel && names_identifier(line, "fn callee_asks_host")),
+        ("fn callee_requests", kernel && names_identifier(line, "fn callee_requests")),
+        ("fn answer_callee", kernel && names_identifier(line, "fn answer_callee")),
+        ("fn wait_posted", kernel && names_identifier(line, "fn wait_posted")),
+        ("HostWait", kernel && (names_identifier(line, "enum HostWait") || names_identifier(line, "struct HostWait"))),
+        (
+            "serve_queue_until outside the scheduler",
+            kernel && !rel.contains("/kernel/scheduler/") && names_identifier(line, "serve_queue_until"),
+        ),
+        // a commit into a hosted guest parks, so the kernel makes no now-form guest work
+        ("GuestWorkOnce::of", kernel && names_identifier(line, "GuestWorkOnce::of")),
+        ("OsReads::AnswererReads", names_identifier(line, "AnswererReads")),
         ("fn call_unit", names_identifier(line, "fn call_unit")),
         ("PendingCall::wait", names_identifier(line, "PendingCall::wait")),
         ("shell fn tick_answer", shell && names_identifier(line, "fn tick_answer")),
@@ -1552,6 +1569,7 @@ fn no_deleted_mechanism_returns() {
     let shell = "orbital-shell-rust/runtime/src/runtime.rs";
     for (rel, line, name) in [
         ("a.rs", "    fn call_unit(&self) {", "fn call_unit"),
+        ("x/kernel/a.rs", "    if os == OsReads::AnswererReads {", "OsReads::AnswererReads"),
         ("a.rs", "    PendingCall::wait(pending)", "PendingCall::wait"),
         (shell, "    fn tick_answer(&self) {", "shell fn tick_answer"),
         ("a.rs", "    fn replay_hostless(", "fn replay_hostless"),
@@ -1568,11 +1586,31 @@ fn no_deleted_mechanism_returns() {
         ("a.rs", "    kernel.end_session_now(&session)", "end_session_now without its reply"),
         ("x/kernel/dispatch_own.rs", "    kernel.live_release(item)", "kernel releases live items"),
         ("x/kernel/here_runner.rs", "    self.take_asked(token, |_| true).is_some()", "abandoned flight releases one entry"),
+        ("x/kernel/viewer_scope/turn.rs", "impl std::ops::Deref for Turn<'_> {", "Turn derefs to the kernel"),
+        ("x/kernel.rs", "impl<'k> Deref for crate::kernel::Turn<'k> {", "Turn derefs to the kernel"),
+        ("x/kernel/a.rs", "    type Target = RuntimeKernel;", "Deref target RuntimeKernel"),
+        ("x/kernel/here_runner.rs", "    pub(crate) fn callee_asks_host(&self) {", "fn callee_asks_host"),
+        ("x/kernel/here_runner.rs", "    pub(crate) fn callee_requests(&self) {", "fn callee_requests"),
+        ("x/kernel/here_runner.rs", "    pub(crate) fn answer_callee(&self) {", "fn answer_callee"),
+        ("x/kernel/here_runner.rs", "    pub(crate) fn wait_posted(&self) {", "fn wait_posted"),
+        ("x/kernel/viewer_dispatch.rs", "pub enum HostWait {", "HostWait"),
+        ("x/kernel/viewer_dispatch.rs", "struct HostWait;", "HostWait"),
+        ("x/kernel/dispatch_run.rs", "    super::scheduler::serve::serve_queue_until(q, &r, idle);", "serve_queue_until outside the scheduler"),
+        ("x/kernel/kernel_introspect.rs", "    crate::resumable::GuestWorkOnce::of(Box::new(run))", "GuestWorkOnce::of"),
     ] {
         assert_eq!(deleted_mechanism(rel, line), Some(name), "{line}");
     }
     assert_eq!(deleted_mechanism("x/kernel/owners/clock_submit.rs", "fn tick_answer(t: String) -> Value {"), None);
     assert_eq!(deleted_mechanism("a.rs", "    fn send_unit_call(&self) { let client_run = true; }"), None);
+    for (rel, line) in [
+        ("x/kernel/a.rs", "impl Deref for TurnFrame<'_> {"),
+        ("x/kernel/a.rs", "    type Target = KernelState;"),
+        ("x/kernel/a.rs", "    turn.kernel().send(x);"),
+        ("x/kernel/scheduler/serve.rs", "pub(crate) fn serve_queue_until("),
+        ("x/kernel/a.rs", "    crate::resumable::GuestWorkOnce::own(start)"),
+    ] {
+        assert_eq!(deleted_mechanism(rel, line), None, "{line}");
+    }
     let found: Vec<String> = sources_under(&[RUNTIME_SRC, SHELL_RUNTIME_SRC])
         .iter()
         .filter(|(rel, _)| !is_test_file(rel))
@@ -1583,6 +1621,12 @@ fn no_deleted_mechanism_returns() {
         })
         .collect();
     assert!(found.is_empty(), "a deleted mechanism is back: {found:?}");
+    // later work joins through `LaterJoin`; `start_later` itself stays on the answering hosts
+    assert!(item_has("impl HostParked {\n    pub(crate) fn start_later(self) {}\n}", "impl HostParked {", "fn start_later("));
+    assert!(!item_has("impl HostParked {\n}\nfn start_later() {}", "impl HostParked {", "fn start_later("));
+    for (rel, text) in sources_under(&[RUNTIME_SRC]) {
+        assert!(!item_has(&text, "impl HostParked {", "fn start_later("), "{rel}: HostParked::start_later is back (join through `LaterJoin`)");
+    }
     for (rel, text) in sources_under(&[SHELL_RUNTIME_SRC]) {
         assert!(!item_has(&text, "fn hold_for_lolo", "lolo_ticks.is_some()"), "{rel}: hold_for_lolo routes due ticks by `lolo_ticks`");
     }
