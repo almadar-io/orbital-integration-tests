@@ -35,9 +35,9 @@ fn reported(host: &Host, outcomes: &[(String, ProcessEventResult)]) -> (Json, Js
     use orbital_core::effects::Effect;
     let owners = host.kernel().outcome_owners(outcomes);
     let (mut moved, mut emitted, mut rendered, mut states) = (Vec::new(), Vec::new(), Vec::new(), Map::new());
-    for ((trait_name, result), (owner, crossing)) in outcomes.iter().zip(owners) {
+    for ((trait_name, result), step) in outcomes.iter().zip(owners) {
         moved.push(json!({ "trait": trait_name, "event": result.event, "from": result.previous_state, "to": result.new_state,
-            "fired": result.executed, "owner": owner, "crossing": crossing }));
+            "fired": result.executed, "owner": step.owner.as_str(), "crossing": step.crossing }));
         states.insert(trait_name.clone(), json!(result.new_state));
         for effect in &result.effect_results {
             match &effect.effect {
