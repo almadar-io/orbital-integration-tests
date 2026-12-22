@@ -59,7 +59,7 @@ fn program() -> OrbitalSchema {
 
 fn kernel(unit: &str) -> (Arc<RuntimeKernel>, Arc<dyn EntitySource>) {
     let store: Arc<dyn EntitySource> = Arc::new(InMemoryEntityCache::new());
-    let kernel = RuntimeKernel::new(RuntimeEnvironment::Server, store.clone(), KernelConfig { unit: Some(unit.to_string()), ..KernelConfig::default() });
+    let kernel = RuntimeKernel::new(RuntimeEnvironment::Server, store.clone(), { let mut c = KernelConfig::default(); c.unit = Some(unit.to_string()); c });
     kernel.register_schema(program()).unwrap();
     (kernel, store)
 }

@@ -76,7 +76,7 @@ mod http1_listen_parity {
         let mut response = orbital_core::EventResponse::from_process_results(&outcomes, &trait_name, &event);
         kernel.stamp_emitted_sources(&mut response);
         if options.get("wire") == Some(&Value::Bool(true)) {
-            response = kernel.client_view(response);
+            response = kernel.client_view_for(response, Some(client.as_str())).map_err(|e| failure(format!("{e:?}")))?;
         }
         serde_json::to_value(&response).and_then(|v| orbital_core::json_value::from_json_value(&v)).map_err(|e| failure(e.to_string()))
     }
@@ -157,7 +157,8 @@ mod http1_listen_parity {
         fn boot_on(path: std::path::PathBuf, port: u16, knobs: &[(&str, Json)]) -> Server {
             let grants: Arc<OsGrants> = Arc::new(orbital_core::json_value::from_json_value(&json!({ "net": [{ "target": format!("127.0.0.1:{port}"), "kinds": ["listen"] }], "env": ["PORT"] })).expect("grants"));
             let store: Arc<dyn EntitySource> = Arc::new(InMemoryEntityCache::new());
-            let config = KernelConfig { substrate_handler: Some(Arc::new(NoDirectSubstrate)), ..KernelConfig::default() };
+            let mut config = KernelConfig::default();
+            config.substrate_handler = Some(Arc::new(NoDirectSubstrate));
             let kernel = RuntimeKernel::new(RuntimeEnvironment::Server, store.clone(), config);
             kernel.register_schema(schema(&path, port, knobs)).expect("register");
             let handles = Arc::new(OsHandles::default());

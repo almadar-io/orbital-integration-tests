@@ -747,8 +747,6 @@ const PINS_MISSING: &[&str] = &[
     "a_mount_replays_the_client_only_seed_whose_held_emit_reached_a_server_trait",
     "a_posted_dispatch_that_was_idle_is_answered_when_its_reply_lands_without_a_poll",
     "test_stored",
-    "kernel-engine",
-    "the_browser_clock_never_fires_a_background_tick",
 ];
 
 fn all_workspace_rs() -> String {
@@ -864,7 +862,7 @@ const SHELL_EVALUATOR_TOKENS: &[&str] = &[
 ];
 
 /// Shell evaluator reaches that exist today. Shrinks only.
-/// G-CROSS-1267: the web renderer asks the kernel to evaluate form-condition guards while it paints.
+/// Covers only the `.rs` files of the shell crates: TypeScript evaluator calls are not seen (G-CROSS-1267, `fn-form-lambda.ts`).
 const SHELL_EVALUATOR_REACHES: &[&str] = &["orbital-shell-typescript/bridges/node/src/lib.rs: evaluate_guard"];
 
 fn evaluator_reaches(path: &str, src: &str) -> Vec<String> {
@@ -1020,37 +1018,9 @@ fn waits_in_place(rel: &str, source: &str) -> Vec<String> {
 
 /// Kernel paths that still wait in place, with the count of call lines: each a defect (G-CROSS-1270), converted to a park. Shrinks only.
 const WAITS_IN_PLACE: &[&str] = &[
-    "orbital-core/crates/runtime/src/kernel/client_leg.rs: .run_entry( x1",
-    "orbital-core/crates/runtime/src/kernel/client_leg.rs: .run_entry_event( x2",
-    "orbital-core/crates/runtime/src/kernel/client_leg.rs: serve_entry( x1",
-    "orbital-core/crates/runtime/src/kernel/dispatch.rs: .run_entry( x1",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: drain_here_until( x1",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_here( x1",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_here_to( x1",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_event_to( x1",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: send_and_serve( x2",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: await_served_entry( x1",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: .run_here( x4",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: .run_event_to( x2",
-    "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_entry( x5",
-    "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_here( x1",
-    "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_here_to( x1",
-    "orbital-core/crates/runtime/src/client/bridge.rs: host_answer_scope( x1",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: atomic_unit_scope( x1",
-    "orbital-core/crates/runtime/src/kernel/completion_route.rs: host_answer_scope( x1",
     "orbital-core/crates/runtime/src/kernel/resumable/answer.rs: host_answer_scope( x1",
     "orbital-core/crates/runtime/src/kernel/process_drive.rs: host_answer_scope( x2",
     "orbital-core/crates/runtime/src/kernel/process_drive.rs: start_later_scope( x1",
-    "orbital-core/crates/runtime/src/client/bridge.rs: .wait() x1",
-    "orbital-core/crates/runtime/src/kernel/completion_route.rs: .wait() x1",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: .wait() x1",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: wait_for_a_child( x1",
-    "orbital-core/crates/runtime/src/kernel/owners/due_ticks.rs: drain_here_until( x1",
-    "orbital-core/crates/runtime/src/kernel/owners/host_door.rs: drain_here_until( x1",
-    // `.wait()` also sees the OS host's own blocking calls: read-ticket turns and child reaping, no kernel reply
-    "orbital-core/crates/runtime/src/host/os_host/fs/ops/files.rs: .wait() x1",
-    "orbital-core/crates/runtime/src/host/os_host/net.rs: .wait() x2",
-    "orbital-core/crates/runtime/src/host/os_host/process.rs: .wait() x4",
 ];
 
 #[test]
@@ -1314,6 +1284,64 @@ fn no_new_serialize_failure_is_read_as_an_empty_value() {
     assert!(unlisted.is_empty(), "a serialize failure read as an empty value (return the error): {unlisted:#?}");
     let stale: Vec<&&str> = SWALLOWED_SERIALIZE.iter().filter(|r| !found.iter().any(|f| f == **r)).collect();
     assert!(stale.is_empty(), "lower or delete these entries of SWALLOWED_SERIALIZE: {stale:?}");
+}
+
+/// EXEC-BOUND-2, G-ORBITAL-CORE-453: a lock, serde or store/port result read as empty or absent. Shrinks only.
+const BROKEN_STATE_READ_AS_EMPTY: &[&str] = &[
+    "orbital-core/crates/runtime/src/effects/executor/in_memory.rs: x2",
+    "orbital-core/crates/runtime/src/effects/executor/persist.rs: x1",
+    "orbital-core/crates/runtime/src/effects/executor/run.rs: x1",
+    "orbital-core/crates/runtime/src/effects/response.rs: x1",
+    "orbital-core/crates/runtime/src/kernel/agent_ports.rs: x1",
+    "orbital-core/crates/runtime/src/kernel/client_leg.rs: x2",
+    "orbital-core/crates/runtime/src/kernel/dispatch_scope.rs: x1",
+    "orbital-core/crates/runtime/src/kernel/envelope.rs: x1",
+    "orbital-core/crates/runtime/src/kernel/here_runner.rs: x2",
+    "orbital-core/crates/runtime/src/kernel/identity_session.rs: x2",
+    "orbital-core/crates/runtime/src/kernel/kernel_introspect.rs: x1",
+    "orbital-core/crates/runtime/src/kernel/owners/run.rs: x1",
+    "orbital-core/crates/runtime/src/kernel/resumable/io_port.rs: x4",
+    "orbital-core/crates/runtime/src/kernel/run_scratch.rs: x1",
+    "orbital-core/crates/runtime/src/kernel/session_life.rs: x1",
+    "orbital-core/crates/runtime/src/kernel/step_effects.rs: x1",
+    "orbital-core/crates/runtime/src/kernel/step_replay.rs: x1",
+    "orbital-core/crates/runtime/src/kernel/viewer_scope.rs: x1",
+];
+
+fn broken_state_read_as_empty(rel: &str, source: &str) -> Option<String> {
+    const SOURCES: &[&str] = &[
+        ".lock()", ".try_lock()", ".read()", ".write()", "serde_json::to_value", "serde_json::from_value", "from_json_value",
+        ".store.", "_store.", "store().", ".port.", "_port.", "port().",
+    ];
+    const SWALLOWS: &[&str] = &[".unwrap_or_default()", ".ok()?"];
+    let mut calls = String::new();
+    for line in strip_test_blocks(source).lines().map(str::trim).filter(|line| !line.starts_with("//")) {
+        if !line.starts_with('.') {
+            calls.push('\n');
+        }
+        calls.push_str(line);
+    }
+    let n = calls
+        .lines()
+        .filter(|line| SOURCES.iter().filter_map(|s| line.find(s)).min().is_some_and(|at| SWALLOWS.iter().any(|s| line[at..].contains(s))))
+        .count();
+    (n > 0).then(|| format!("{rel}: x{n}"))
+}
+
+#[test]
+fn broken_state_wall_flags_a_swallowed_read_and_passes_a_returned_one() {
+    assert_eq!(broken_state_read_as_empty("a.rs", "let v = self.map.read()\n    .get(k).cloned().unwrap_or_default();"), Some("a.rs: x1".to_string()));
+    assert_eq!(broken_state_read_as_empty("b.rs", "let v = serde_json::from_value(x).ok()?;"), Some("b.rs: x1".to_string()));
+    assert_eq!(broken_state_read_as_empty("c.rs", "let v = serde_json::from_value(x)?;\nlet w = name.unwrap_or_default();"), None);
+    assert_eq!(broken_state_read_as_empty("d.rs", "#[cfg(test)]\nmod t {\n    fn f() { m.lock().take().unwrap_or_default(); }\n}"), None);
+}
+
+#[test]
+fn no_new_broken_state_is_read_as_empty_in_the_kernel() {
+    let dirs = ["orbital-core/crates/runtime/src/kernel", "orbital-core/crates/runtime/src/effects"];
+    let mut found: Vec<String> = sources_under(&dirs).iter().filter_map(|(rel, text)| broken_state_read_as_empty(&rel.replace('\\', "/"), text)).collect();
+    found.sort();
+    assert_ratchet(&found, BROKEN_STATE_READ_AS_EMPTY, "a lock, serde or store/port result read as empty (return the failure)");
 }
 
 /// `"rel: token xN"` per token found outside comment lines; a method chain split over lines is read as one line.
