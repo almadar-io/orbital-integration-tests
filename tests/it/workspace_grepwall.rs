@@ -926,6 +926,10 @@ const WAIT_IN_PLACE_TOKENS: &[&str] = &[
     ".run_entry(",
     ".run_here(",
     ".run_here_to(",
+    ".run_event_to(",
+    ".run_entry_event(",
+    "serve_entry(",
+    "send_and_serve(",
     "serve_until(",
     "serve_queue_until(",
     ".ready.wait(",
@@ -1016,15 +1020,19 @@ fn waits_in_place(rel: &str, source: &str) -> Vec<String> {
 
 /// Kernel paths that still wait in place, with the count of call lines: each a defect (G-CROSS-1270), converted to a park. Shrinks only.
 const WAITS_IN_PLACE: &[&str] = &[
-    "orbital-core/crates/runtime/src/kernel/client_leg.rs: .run_entry( x3",
+    "orbital-core/crates/runtime/src/kernel/client_leg.rs: .run_entry( x1",
+    "orbital-core/crates/runtime/src/kernel/client_leg.rs: .run_entry_event( x2",
+    "orbital-core/crates/runtime/src/kernel/client_leg.rs: serve_entry( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch.rs: .run_entry( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: drain_here_until( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_here( x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_here_to( x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: .run_event_to( x1",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: send_and_serve( x2",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/drive.rs: await_served_entry( x1",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: .run_here( x5",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: .run_here_to( x1",
-    "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_entry( x4",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: .run_here( x4",
+    "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: .run_event_to( x2",
+    "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_entry( x5",
     "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_here( x1",
     "orbital-core/crates/runtime/src/kernel/ticks.rs: .run_here_to( x1",
     "orbital-core/crates/runtime/src/client/bridge.rs: host_answer_scope( x1",
@@ -1366,7 +1374,6 @@ const AUXILIARY_WALK_TOKENS: &[&str] = &["auxiliary_entities.iter()", "auxiliary
 /// G-ORBITAL-CORE-439: walks of an orbital's auxiliaries beside `Orbital::entity_refs()`. Shrinks only.
 const AUXILIARY_WALKS: &[&str] = &[
     "orbital-compiler/src/phases/inline/context.rs: auxiliary_entities.iter() x1",
-    "orbital-compiler/src/phases/inline/mod.rs: auxiliary_entities.iter() x4",
     "orbital-compiler/src/phases/inline/orbital.rs: auxiliary_entities.iter() x2",
     "orbital-compiler/src/phases/inline/sigil_types.rs: auxiliary_entities.iter() x1",
     "orbital-compiler/src/phases/inline/trait.rs: auxiliary_entities.iter() x1",
@@ -2035,7 +2042,6 @@ fn no_waiting_pending_call_and_no_catch_all_in_resolved_when_run() {
 
 /// Code kept alive on wasm32 only by an `allow(dead_code)`. Shrinks only.
 const WASM_DEAD_CODE: &[&str] = &[
-    "orbital-core/crates/runtime/src/client/bridge.rs x1",
     "orbital-core/crates/runtime/src/kernel/owners.rs x2",
 ];
 
@@ -2100,4 +2106,179 @@ fn a_failed_read_or_walk_is_never_discarded() {
     assert!(!discards_a_read("a.rs", "    let rows = store.scan(table)?;"));
     let found = banned_in(&[RUNTIME_SRC], discards_a_read);
     assert!(found.is_empty(), "return the failure: {found:?}");
+}
+
+/// The text of one file under `crates/`; a moved file fails its wall rather than passing it.
+fn crate_file(rel: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(rel);
+    fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
+}
+
+/// [`site_counts`] over one file's production code.
+fn file_sites(rel: &str, tokens: &[&str]) -> Vec<String> {
+    site_counts(rel, &non_test(&crate_file(rel)), tokens)
+}
+
+/// [`site_counts`] over the production code under `dirs`.
+fn dir_sites(dirs: &[&str], tokens: &[&str]) -> Vec<String> {
+    sources_under(dirs).iter().flat_map(|(rel, text)| site_counts(rel, &non_test(text), tokens)).collect()
+}
+
+/// G-ORBITAL-CORE-431: the kv store has one writer; no stamp guesses at another one from mtime and length.
+#[test]
+fn g_orbital_core_431_the_kv_store_reads_no_file_stamp() {
+    let found = dir_sites(&["orbital-core/crates/runtime/src/host"], &["FileStamp"]);
+    assert!(found.is_empty(), "the kernel is the store's one writer: {found:?}");
+    let found = file_sites("orbital-core/crates/runtime/src/host/kv_host.rs", &[".modified()"]);
+    assert!(found.is_empty(), "the kernel is the store's one writer: {found:?}");
+}
+
+/// G-ORBITAL-CORE-436: a serialize failure in the held-bytes meter is returned, never counted as 0 bytes.
+#[test]
+fn g_orbital_core_436_the_held_bytes_meter_returns_a_serialize_failure() {
+    const HELD: &str = "orbital-core/crates/base/src/program/held.rs";
+    let found = file_sites(HELD, &["unwrap_or", "map_or(", ".ok()"]);
+    assert!(found.is_empty(), "return the failure: {found:?}");
+    assert_eq!(
+        file_sites(HELD, &["typed: &T) -> Result<(), serde_json::Error>"]).len(),
+        1,
+        "HeldBytes::serialized returns its failure"
+    );
+}
+
+/// G-ORBITAL-CORE-437: the kernel has one build; no `test-support` feature forks it.
+#[test]
+fn g_orbital_core_437_no_test_support_feature_forks_the_kernel_build() {
+    for manifest in [
+        "orbital-core/crates/base/Cargo.toml",
+        "orbital-core/crates/eval/Cargo.toml",
+        "orbital-core/crates/runtime/Cargo.toml",
+        "orbital-core/crates/tier/Cargo.toml",
+        "orbital-core/crates/codegen/Cargo.toml",
+    ] {
+        assert!(!crate_file(manifest).contains("test-support"), "{manifest}: a test-only feature forks the kernel build");
+    }
+    let found = dir_sites(&["orbital-core/crates"], &["feature = \"test-support\"", "TurnSteps"]);
+    assert!(found.is_empty(), "gate test helpers behind cfg(test): {found:?}");
+}
+
+/// G-ORBITAL-CORE-438: base has one value-slot walk (`walk_value_slots`) and one met-before guard (`def_refs::seen_before`).
+#[test]
+fn g_orbital_core_438_base_walks_value_slots_in_one_place() {
+    const BASE: &str = "orbital-core/crates/base/src";
+    let walks: Vec<String> = dir_sites(&[BASE], &[".value_source_slots("])
+        .into_iter()
+        .filter(|f| !f.starts_with("orbital-core/crates/base/src/program/schema/sexpr/"))
+        .collect();
+    assert!(walks.is_empty(), "walk value slots with SExpression::walk_value_slots: {walks:?}");
+    let guards: Vec<String> = dir_sites(&[BASE], &["|| crate::def_refs::tallied_before(", "|| tallied_before("])
+        .into_iter()
+        .filter(|f| !f.starts_with("orbital-core/crates/base/src/program/def_refs.rs:"))
+        .collect();
+    assert!(guards.is_empty(), "ask def_refs::seen_before: {guards:?}");
+}
+
+/// G-ORBITAL-CORE-444: the linear local, the literal map callback, the control-fired insert and the binding test have one spelling.
+#[test]
+fn g_orbital_core_444_eval_helpers_are_not_respelled() {
+    let context = crate_file("orbital-core/crates/eval/src/evaluator/context.rs");
+    assert!(item_has(&context, "pub fn set_linear_local(", "self.set_counted_local("), "set_linear_local delegates");
+    assert!(!item_has(&context, "pub fn set_linear_local(", "own_frame()"), "set_linear_local repeats set_counted_local");
+    let mut found = dir_sites(&["orbital-core/crates/eval/src/type_scope"], &["\"array/map\" | \"array/pmap\"", "by_control.insert("]);
+    found.sort();
+    assert_eq!(
+        found,
+        vec![
+            "orbital-core/crates/eval/src/type_scope/callback_kinds.rs: \"array/map\" | \"array/pmap\" x1".to_string(),
+            "orbital-core/crates/eval/src/type_scope/fired_events.rs: by_control.insert( x1".to_string(),
+        ],
+        "use literal_map_callback and insert_control_leaves"
+    );
+    let found = file_sites("orbital-core/crates/eval/src/type_scope/fired_events.rs", &["if s.starts_with('@')"]);
+    assert!(found.is_empty(), "ask SExpression::is_binding: {found:?}");
+}
+
+/// G-ORBITAL-CORE-448: a host reply is checked once, by `settle_against_reply_text`.
+#[test]
+fn g_orbital_core_448_a_host_reply_is_checked_once() {
+    let found = file_sites("orbital-core/crates/runtime/src/kernel/host_contract.rs", &["fn check_reply(", "fn settle("]);
+    assert!(found.is_empty(), "a second reply check: {found:?}");
+    assert_eq!(
+        dir_sites(&[RUNTIME_SRC], &["validate_event_payload_with_types(REPLY_EVENT"]),
+        vec!["orbital-core/crates/runtime/src/kernel/host_contract.rs: validate_event_payload_with_types(REPLY_EVENT x1".to_string()]
+    );
+}
+
+/// G-ORBITAL-CORE-451: one ordered-comparison loop (`ordered_against`), whatever the constant's kind.
+#[test]
+fn g_orbital_core_451_row_queries_have_one_ordered_comparison_loop() {
+    const COMPILE: &str = "orbital-core/crates/runtime/src/stores/row_query/compile.rs";
+    let found = dir_sites(&["orbital-core/crates/runtime/src/stores"], &["fn numeric_ordered", "fn text_ordered"]);
+    assert!(found.is_empty(), "add a ConstKind to ordered_against: {found:?}");
+    assert_eq!(
+        dir_sites(&["orbital-core/crates/runtime/src/stores"], &["fn ordered_against(", "\"<\" | \"<=\" | \">\" | \">=\""]),
+        vec![
+            format!("{COMPILE}: fn ordered_against( x1"),
+            format!("{COMPILE}: \"<\" | \"<=\" | \">\" | \">=\" x1"),
+        ]
+    );
+}
+
+/// G-ORBITAL-CORE-456: parameter structs, never an allow over a long parameter list.
+#[test]
+fn g_orbital_core_456_the_kernel_allows_no_long_parameter_list() {
+    let found: Vec<String> = sources_under(&["orbital-core/crates"])
+        .iter()
+        .flat_map(|(rel, text)| site_counts(rel, text, &["clippy::too_many_arguments"]))
+        .collect();
+    assert!(found.is_empty(), "take a parameter struct: {found:?}");
+}
+
+/// G-ORBITAL-CORE-463: the forwarding `deliver_queued`, the twice-bound `items` guard and the wait inside a gated fs job stay gone.
+#[test]
+fn g_orbital_core_463_the_deleted_wrapper_guard_and_wait_stay_gone() {
+    let found = file_sites("orbital-core/crates/runtime/src/embed/server.rs", &["fn deliver_queued("]);
+    assert!(found.is_empty(), "call conclude_queued: {found:?}");
+    let found = file_sites("orbital-core/crates/base/src/wire/tab_call.rs", &["as_boxed_or_empty().is_some()"]);
+    assert!(found.is_empty(), "bind the items once: {found:?}");
+    let found = file_sites("orbital-core/crates/runtime/src/host/os_host/fs/ops.rs", &[".wait()"]);
+    assert!(found.is_empty(), "a gated job waits again: {found:?}");
+}
+
+/// Whether `line` imports a name under its own spelling (`use a::B as B;`).
+fn renames_to_itself(line: &str) -> bool {
+    line.trim()
+        .strip_prefix("use ")
+        .and_then(|l| l.strip_suffix(';'))
+        .and_then(|l| l.split_once(" as "))
+        .is_some_and(|(path, alias)| path.rsplit("::").next() == Some(alias))
+}
+
+/// G-CROSS-1288: the shell cleanups stay done (self renames, `Some(reply.wait())`, caller flags, the millisecond cast,
+/// the value import of a type, `notLists`, the wake decode tail, the oracle `ThemeSheet`).
+#[test]
+fn g_cross_1288_the_shell_copies_and_idioms_stay_removed() {
+    assert!(renames_to_itself("use a::b::IconRenderer as IconRenderer;"));
+    assert!(!renames_to_itself("use a::b::ToastRenderer as NotificationRenderer;"));
+    let register = crate_file("orbital-shell-rust/renderers/tui/src/components/core/register.rs");
+    let renames: Vec<&str> = register.lines().filter(|l| renames_to_itself(l)).collect();
+    assert!(renames.is_empty(), "drop the rename: {renames:?}");
+
+    for (rel, banned) in [
+        ("orbital-shell-rust/runtime/src/runtime.rs", "match Some(reply.wait())"),
+        ("orbital-shell-typescript/bridges/node/src/lib.rs", "input: bool, wire: bool"),
+        ("orbital-shell-typescript/bridges/node/src/lib.rs", ".max(0.0) as u64"),
+        ("orbital-shell-typescript/core/src/builders.ts", "import { type OrbitalValue }"),
+        ("orbital-shell-typescript/renderers/web/src/components/core/molecules/DataGrid.tsx", "const notLists = ["),
+        ("orbital-shell-typescript/renderers/web/src/components/core/molecules/TableView.tsx", "const notLists = ["),
+        ("orbital-shell-typescript/tests/kernel_host.rs", "fn oracle("),
+        ("orbital-shell-typescript/tests/kernel_host.rs", "ThemeBlock {"),
+    ] {
+        assert_eq!(count(&crate_file(rel), banned), 0, "{rel}: `{banned}` is back");
+    }
+    assert_eq!(
+        count(&crate_file("orbital-shell-typescript/runtime/kernel/src/kernel/decode.ts"), "const completions = value['completions'];"),
+        1,
+        "decodeWake and decodeDriveDue share decodeWakeTail"
+    );
 }

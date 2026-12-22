@@ -54,7 +54,8 @@
         "schedule": [
           {
             "process": "program",
-            "message": "dispatch"
+            "message": "dispatch",
+            "key": "seeds"
           }
         ]
       }
@@ -99,6 +100,7 @@
           {
             "process": "session:v1",
             "message": "dispatch",
+            "key": "mount",
             "route": "/"
           }
         ]
@@ -144,6 +146,7 @@
           {
             "process": "session:v2",
             "message": "dispatch",
+            "key": "mount",
             "route": "/"
           }
         ]
