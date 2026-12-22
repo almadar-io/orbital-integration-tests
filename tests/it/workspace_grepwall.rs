@@ -1656,19 +1656,27 @@ fn no_new_locked_handle_field_outside_handle_slot() {
     assert_ratchet(&found, LOCKED_HANDLE_FIELDS, "a handle behind its own lock (use kernel/handle_slot.rs, G-ORBITAL-CORE-469)");
 }
 
-fn reads_scratch_prefix(rel: &str, source: &str) -> bool {
-    !rel.ends_with("/kernel/viewer_scope.rs")
-        && code_lines(source).any(|line| line.contains("strip_prefix(SCRATCH_PREFIX)") || line.contains("strip_prefix(\"scratch-\")"))
+fn reads_a_scratch_id_apart(rel: &str, source: &str) -> bool {
+    !rel.ends_with("/kernel/session_life.rs")
+        && code_lines(source).any(|line| {
+            let lower = line.to_ascii_lowercase();
+            line.contains("strip_prefix(SCRATCH_PREFIX)")
+                || line.contains("strip_prefix(\"scratch-\")")
+                || (lower.contains("scratch") && (lower.contains("parse") || lower.contains("is_ascii_digit")))
+        })
 }
 
-/// Plan 3.16: only `kernel/viewer_scope.rs` reads a scratch session id apart.
+/// A scratch session is known by what `kernel/session_life.rs` recorded, never by taking its id apart.
 #[test]
-fn only_viewer_scope_parses_a_scratch_session_id() {
-    assert!(reads_scratch_prefix("a.rs", "let d = id.strip_prefix(SCRATCH_PREFIX);"));
-    assert!(reads_scratch_prefix("a.rs", "let d = id.strip_prefix(\"scratch-\");"));
+fn a_scratch_session_is_never_recognised_from_its_id() {
+    assert!(reads_a_scratch_id_apart("a.rs", "let d = id.strip_prefix(SCRATCH_PREFIX);"));
+    assert!(reads_a_scratch_id_apart("a.rs", "let d = id.strip_prefix(\"scratch-\");"));
+    assert!(reads_a_scratch_id_apart("a.rs", "let n: u64 = scratch_digits.parse().ok()?;"));
+    assert!(!reads_a_scratch_id_apart("x/kernel/session_life.rs", "let d = id.strip_prefix(SCRATCH_PREFIX);"));
+    assert!(!reads_a_scratch_id_apart("a.rs", "self.session_lives.scratch_dropped(session)"));
     let found: Vec<String> =
-        sources_under(&[RUNTIME_SRC]).into_iter().filter(|(rel, text)| reads_scratch_prefix(rel, text)).map(|(rel, _)| rel).collect();
-    assert!(found.is_empty(), "ask kernel/viewer_scope.rs about a scratch id: {found:?}");
+        sources_under(&[RUNTIME_SRC]).into_iter().filter(|(rel, text)| reads_a_scratch_id_apart(rel, text)).map(|(rel, _)| rel).collect();
+    assert!(found.is_empty(), "ask kernel/session_life.rs about a scratch session: {found:?}");
 }
 
 /// Direct deserializes in the kernel's production code, past `json_value`'s depth bound (plan 3.16). Shrinks only.
@@ -2041,4 +2049,55 @@ fn no_new_dead_code_allowed_on_wasm() {
     assert_eq!(wasm_dead_code("a.rs", "#[cfg_attr(target_arch = \"wasm32\", allow(dead_code))]"), Some("a.rs x1".to_string()));
     let found: Vec<String> = sources_under(&[RUNTIME_SRC]).iter().filter_map(|(rel, text)| wasm_dead_code(rel, text)).collect();
     assert_ratchet(&found, WASM_DEAD_CODE, "gate the item to the targets that use it");
+}
+
+fn says_guard_failed(rel: &str, line: &str) -> bool {
+    !rel.contains("/tests/") && line.to_ascii_lowercase().contains("guard failed")
+}
+
+/// A step that does not fire carries a structured rejection, never `guard failed` text to build or match.
+#[test]
+fn a_step_that_does_not_fire_is_never_told_by_text() {
+    assert!(says_guard_failed("a.rs", "if error == \"Guard failed\" {"));
+    assert!(!says_guard_failed("a.rs", "response.guard_failed = None;"));
+    let found = banned_in(&[RUNTIME_SRC, "orbital-shell-rust"], says_guard_failed);
+    assert!(found.is_empty(), "carry the structured rejection: {found:?}");
+}
+
+/// Lines that box a closure outside a `#[cfg(test)]` item or the test module.
+fn boxed_closures(source: &str) -> usize {
+    let production = source.split_once("#[cfg(test)]\nmod ").map_or(source, |(before, _)| before);
+    let mut previous = "";
+    let mut n = 0;
+    for line in code_lines(production) {
+        if line.contains("Box<dyn Fn") && previous.trim() != "#[cfg(test)]" {
+            n += 1;
+        }
+        previous = line;
+    }
+    n
+}
+
+/// Pillar 2: a timer entry is plain data naming what to deliver, never a stored closure.
+#[test]
+fn a_timer_entry_is_plain_data() {
+    assert_eq!(boxed_closures("enum Timer {\n    Run(Box<dyn FnOnce() + Send>),\n}"), 1);
+    assert_eq!(boxed_closures("enum Timer {\n    #[cfg(test)]\n    Test(Box<dyn FnOnce() + Send>),\n}"), 0);
+    const CLOCK: &str = "orbital-core/crates/runtime/src/kernel/scheduler/clock.rs";
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(CLOCK);
+    let source = fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+    assert_eq!(boxed_closures(&source), 0, "{CLOCK}: a timer entry stores a closure");
+}
+
+fn discards_a_read(_rel: &str, line: &str) -> bool {
+    line.trim_start().starts_with("let _ = ") && ["apply_read_access", "walk(", "scan("].iter().any(|call| line.contains(call))
+}
+
+/// EXEC-BOUND (broken state is never read as empty): a failed read or walk is never discarded.
+#[test]
+fn a_failed_read_or_walk_is_never_discarded() {
+    assert!(discards_a_read("a.rs", "    let _ = store.scan(table);"));
+    assert!(!discards_a_read("a.rs", "    let rows = store.scan(table)?;"));
+    let found = banned_in(&[RUNTIME_SRC], discards_a_read);
+    assert!(found.is_empty(), "return the failure: {found:?}");
 }
