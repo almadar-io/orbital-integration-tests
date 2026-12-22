@@ -3,7 +3,7 @@
 //! their page opens (`resolve_program_with_path` returns it apart from them). A reference app whose boot program grows
 //! past the budget fails here, before a release.
 
-use orbital_core::client::ClientKernel;
+use orbital_core::client::client_kernel::PortDriver;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -38,7 +38,7 @@ fn project_friday_boot_program_stays_inside_its_size_and_load_budget() {
     );
     let started = Instant::now();
     let schema = orbital_core::json_value::program_from_json(text.as_bytes()).unwrap_or_else(|e| panic!("parse: {e}"));
-    ClientKernel::new(schema, None).unwrap_or_else(|e| panic!("load: {e}"));
+    PortDriver::new(schema, "test-client", None, None).unwrap_or_else(|e| panic!("load: {e}"));
     let loaded = started.elapsed();
     eprintln!("project-friday boot load: {loaded:?}");
     assert!(

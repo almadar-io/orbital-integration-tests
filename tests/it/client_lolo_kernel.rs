@@ -1,7 +1,7 @@
 //! P-044 Part B: a browser's client kernel running its client dispatches through std-kernel-client (the program's
 //! `dispatchKernel`), each step `kernel/step "self"`, answers as its native cascade does.
 
-use orbital_core::client::ClientKernel;
+use orbital_core::client::client_kernel::{ClientIn, ClientOut, PortDriver};
 use orbital_core::OrbitalSchema;
 use serde_json::{json, Value as Json};
 use std::path::{Path, PathBuf};
@@ -57,20 +57,29 @@ fn client_program(kernel: bool) -> OrbitalSchema {
     serde_json::from_value(app).unwrap()
 }
 
-fn bumped_twice(kernel: bool) -> (String, Json, ClientKernel) {
-    let client = ClientKernel::new(client_program(kernel), None).unwrap_or_else(|e| panic!("load: {e}"));
+fn load(program: OrbitalSchema) -> PortDriver {
+    PortDriver::new(program, "test-client", None, None).unwrap_or_else(|e| panic!("load: {e}"))
+}
+
+fn bumped_twice(kernel: bool) -> (String, Json, PortDriver) {
+    let client = load(client_program(kernel));
     for _ in 0..2 {
-        client.dispatch("Ui", None, "BUMP", orbital_core::Value::Null).unwrap_or_else(|e| panic!("dispatch: {e}"));
+        client.post(ClientIn::Dispatch { trait_name: "Ui".into(), entity_id: None, event: "BUMP".into(), payload: Some(orbital_core::Value::Null) });
+        for out in client.run_blocking(0) {
+            if let ClientOut::Failed { message, .. } = out {
+                panic!("dispatch: {message}");
+            }
+        }
     }
-    let ui = client.snapshot_trait("Ui", None);
+    let ui = client.port().kernel().snapshot_trait("Ui", None);
     (ui.state, serde_json::to_value(&ui.entity).unwrap()["n"].clone(), client)
 }
 
 #[test]
 fn std_kernel_client_attaches_to_the_browser_kernel_when_the_program_loads() {
-    let client = ClientKernel::new(client_program(true), None).unwrap_or_else(|e| panic!("load: {e}"));
-    assert_eq!(client.snapshot_trait("ClientKernelSelf", None).state, "attached", "the kernel read its own program");
-    assert_eq!(client.snapshot_trait("ClientKernel", None).state, "ready", "the .lolo kernel is ready");
+    let client = load(client_program(true));
+    assert_eq!(client.port().kernel().snapshot_trait("ClientKernelSelf", None).state, "attached", "the kernel read its own program");
+    assert_eq!(client.port().kernel().snapshot_trait("ClientKernel", None).state, "ready", "the .lolo kernel is ready");
 }
 
 #[test]
@@ -79,6 +88,6 @@ fn a_ui_event_through_the_lolo_kernel_in_the_browser_ends_where_native_ends() {
     assert_eq!((native.0.as_str(), native.1.clone()), ("bumped", json!(2)), "control: natively Ui bumped twice");
     let through = bumped_twice(true);
     assert_eq!((through.0.as_str(), through.1.clone()), ("bumped", json!(2)), "the .lolo kernel ran both bumps");
-    let runs = serde_json::to_value(&through.2.snapshot_trait("ClientKernel", None).entity).unwrap()["runs"].clone();
+    let runs = serde_json::to_value(&through.2.port().kernel().snapshot_trait("ClientKernel", None).entity).unwrap()["runs"].clone();
     assert!(runs.as_f64().is_some_and(|n| n >= 2.0), "both dispatches went through ClientKernel: runs {runs}");
 }
