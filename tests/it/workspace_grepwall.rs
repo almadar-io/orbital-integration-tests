@@ -1045,7 +1045,8 @@ const WAITS_IN_PLACE: &[&str] = &[
     "orbital-core/crates/runtime/src/kernel/completion_route.rs: .wait() x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run.rs: .wait() x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: wait_for_a_child( x1",
-    "orbital-core/crates/runtime/src/kernel/owners.rs: drain_here_until( x2",
+    "orbital-core/crates/runtime/src/kernel/owners/due_ticks.rs: drain_here_until( x1",
+    "orbital-core/crates/runtime/src/kernel/owners/host_door.rs: drain_here_until( x1",
     // `.wait()` also sees the OS host's own blocking calls: read-ticket turns and child reaping, no kernel reply
     "orbital-core/crates/runtime/src/host/os_host/fs/ops/files.rs: .wait() x1",
     "orbital-core/crates/runtime/src/host/os_host/net.rs: .wait() x2",
@@ -1863,11 +1864,11 @@ fn no_shell_secret_failure_is_read_as_absent() {
     assert!(found.is_empty(), "return the secret store's error: {found:?}");
 }
 
-/// Pillar 1: mailbox order belongs to the owner; only `kernel/owners.rs` deposits at the front.
+/// Pillar 1: mailbox order belongs to the owner; only the owners' mailbox, parked, host-ask and host-door modules deposit at the front.
 #[test]
 fn only_owners_deposits_at_the_front() {
     let found = banned_in(&[RUNTIME_SRC, SHELL_RUNTIME_SRC], |rel, line| {
-        !rel.ends_with("/kernel/owners.rs") && line.contains("Deposit::Front")
+        !["/kernel/owners/mailbox.rs", "/kernel/owners/parked.rs", "/kernel/owners/host_asks.rs", "/kernel/owners/host_door.rs"].iter().any(|f| rel.ends_with(f)) && line.contains("Deposit::Front")
     });
     assert!(found.is_empty(), "a front deposit outside the mailbox's owner: {found:?}");
 }
@@ -2042,7 +2043,8 @@ fn no_waiting_pending_call_and_no_catch_all_in_resolved_when_run() {
 
 /// Code kept alive on wasm32 only by an `allow(dead_code)`. Shrinks only.
 const WASM_DEAD_CODE: &[&str] = &[
-    "orbital-core/crates/runtime/src/kernel/owners.rs x2",
+    "orbital-core/crates/runtime/src/kernel/owners.rs x1",
+    "orbital-core/crates/runtime/src/kernel/owners/host_door.rs x1",
 ];
 
 fn wasm_dead_code(rel: &str, source: &str) -> Option<String> {
