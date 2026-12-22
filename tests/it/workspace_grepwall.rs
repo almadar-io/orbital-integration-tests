@@ -152,10 +152,8 @@ fn workspace_src_no_str_utils_no_tests() -> String {
                     continue;
                 }
                 // Exclude files whose name ends with `_test.rs` or `_tests.rs`.
-                if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
-                    if stem == "tests" || stem.ends_with("_test") || stem.ends_with("_tests") {
-                        continue;
-                    }
+                if is_test_file(&p) || p.ends_with("_test.rs") {
+                    continue;
                 }
                 let body = fs::read_to_string(&path).unwrap_or_default();
                 out.push_str(&strip_test_blocks(&body));
@@ -397,9 +395,9 @@ fn exec_rule_ids() -> Vec<String> {
         .collect()
 }
 
-/// orbital-core's test code: files under `tests/`, `tests.rs`/`*_tests.rs`, and what follows a file's first `#[cfg(test)]`.
+/// orbital-core's test code: files under `tests/`, [`is_test_file`] files, and what follows a file's first `#[cfg(test)]`.
 fn core_test_code() -> String {
-    fn walk(dir: &Path, out: &mut String) {
+    fn walk(dir: &Path, crates: &Path, out: &mut String) {
         for path in fs::read_dir(dir)
             .into_iter()
             .flatten()
@@ -407,7 +405,7 @@ fn core_test_code() -> String {
             .map(|e| e.path())
         {
             if path.is_dir() {
-                walk(&path, out);
+                walk(&path, crates, out);
                 continue;
             }
             let name = path
@@ -418,9 +416,8 @@ fn core_test_code() -> String {
                 continue;
             }
             let text = fs::read_to_string(&path).unwrap_or_default();
-            let in_tests = path.components().any(|c| c.as_os_str() == "tests")
-                || name == "tests.rs"
-                || name.ends_with("_tests.rs");
+            let rel = path.strip_prefix(crates).unwrap().to_string_lossy().replace('\\', "/");
+            let in_tests = path.components().any(|c| c.as_os_str() == "tests") || is_test_file(&rel);
             out.push_str(if in_tests {
                 &text[..]
             } else {
@@ -430,10 +427,8 @@ fn core_test_code() -> String {
         }
     }
     let mut out = String::new();
-    walk(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../orbital-core/crates"),
-        &mut out,
-    );
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    walk(&crates.join("orbital-core/crates"), &crates, &mut out);
     out
 }
 
@@ -691,15 +686,11 @@ fn no_new_direct_serde_json_deserialize_calls() {
         ("orbital-core/crates/base/src/contract/emit_contract.rs", 1),
         ("orbital-core/crates/base/src/contract/inbound.rs", 2),
         ("orbital-core/crates/base/src/program/def_refs.rs", 2),
-        ("orbital-core/crates/base/src/program/ir/types/tests.rs", 1),
-        ("orbital-core/crates/base/src/program/type_compat/compat_tests.rs", 1),
         ("orbital-core/crates/base/src/wire/blobs.rs", 1),
         ("orbital-core/crates/runtime/src/client/client_kernel/port_driver.rs", 2),
-        ("orbital-core/crates/runtime/src/client/client_kernel/tests.rs", 3),
         ("orbital-core/crates/runtime/src/client/render_probe.rs", 1),
         ("orbital-core/crates/runtime/src/kernel/resumable/hosts.rs", 1),
         ("orbital-core/crates/runtime/src/kernel/step_replay.rs", 2),
-        ("orbital-core/crates/runtime/src/kernel/trace_steps_tests.rs", 1),
         ("orbital-core/crates/runtime/src/stores/entity_access.rs", 1),
         ("orbital-core/crates/runtime/src/stores/store_driver.rs", 1),
     ];
@@ -719,6 +710,7 @@ fn no_new_direct_serde_json_deserialize_calls() {
                 walk(&path, base, found);
             } else if path.extension().and_then(|e| e.to_str()) == Some("rs")
                 && path.file_name().and_then(|n| n.to_str()) != Some("json_value.rs")
+                && !is_test_file(&path.to_string_lossy().replace('\\', "/"))
             {
                 let text = fs::read_to_string(&path).unwrap_or_default();
                 let calls = ["str", "slice", "value"]
@@ -971,8 +963,21 @@ fn non_test(source: &str) -> String {
     strip_test_blocks(&marked)
 }
 
+/// The runtime's in-crate test tree: test code only while `lib.rs` declares it under `#[cfg(test)]`.
+const STEP_TESTS: &str = "orbital-core/crates/runtime/src/step_tests/";
+
+fn step_tests_are_gated() -> bool {
+    let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../orbital-core/crates/runtime/src/lib.rs");
+    let text = fs::read_to_string(&lib).unwrap_or_else(|e| panic!("read {}: {e}", lib.display()));
+    text.contains("#[cfg(test)]\nmod step_tests;") && text.matches("mod step_tests").count() == 1
+}
+
 /// Files that hold only tests.
 fn is_test_file(rel: &str) -> bool {
+    if rel.contains(STEP_TESTS) {
+        assert!(step_tests_are_gated(), "runtime/src/lib.rs must declare `mod step_tests` under `#[cfg(test)]`");
+        return true;
+    }
     rel.ends_with("_tests.rs") || rel.ends_with("/tests.rs")
 }
 
@@ -1201,7 +1206,7 @@ fn no_kernel_state_is_bound_to_a_thread_outside_the_scheduler() {
                 if !rel.contains("/kernel/scheduler") {
                     walk(&path, crates, out);
                 }
-            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") && !rel.ends_with("_tests.rs") {
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") && !is_test_file(&rel) {
                 out.extend(thread_bound(&rel, &fs::read_to_string(&path).unwrap_or_default()));
             }
         }
@@ -1284,7 +1289,7 @@ fn no_new_serialize_failure_is_read_as_an_empty_value() {
             let rel = path.strip_prefix(crates).unwrap().to_string_lossy().replace('\\', "/");
             if path.is_dir() {
                 walk(&path, crates, out);
-            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") && !rel.ends_with("tests.rs") {
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") && !is_test_file(&rel) {
                 out.extend(swallowed_serialize(&rel, &fs::read_to_string(&path).unwrap_or_default()));
             }
         }
@@ -1328,7 +1333,7 @@ fn rust_sites(tokens: &[&str]) -> Vec<String> {
     files
         .iter()
         .map(|(rel, text)| (rel.replace('\\', "/"), text))
-        .filter(|(rel, _)| !rel.contains("/tests/") && !rel.ends_with("/tests.rs") && !rel.ends_with("_tests.rs"))
+        .filter(|(rel, _)| !rel.contains("/tests/") && !is_test_file(rel))
         .flat_map(|(rel, text)| site_counts(&rel, &strip_test_blocks(text), tokens))
         .collect()
 }
@@ -1367,10 +1372,6 @@ const AUXILIARY_WALKS: &[&str] = &[
     "orbital-compiler/src/phases/validation/mod.rs: auxiliary_entities.iter() x1",
     "orbital-core/crates/eval/src/stamp.rs: auxiliary_entities.iter() x1",
     "orbital-core/crates/eval/src/type_scope/identity.rs: auxiliary_entities.iter() x1",
-    "orbital-core/crates/runtime/src/kernel/contract_query.rs: auxiliary_entities.iter() x2",
-    "orbital-core/crates/runtime/src/kernel/guests.rs: auxiliary_entities.iter_mut() x1",
-    "orbital-core/crates/runtime/src/kernel/load_check.rs: auxiliary_entities.iter() x1",
-    "orbital-core/crates/runtime/src/kernel/registration.rs: auxiliary_entities.iter() x5",
     "orbital-lolo/src/unlower/orbital.rs: auxiliary_entities.iter() x1",
 ];
 
@@ -1434,7 +1435,7 @@ const CONFIG_SIGIL_STRIPS: &[&str] = &[
     "orbital-core/crates/eval/src/type_scope/fired_events.rs: strip_prefix(\"@config.\") x1",
     "orbital-core/crates/eval/src/type_scope/trait_scopes.rs: strip_prefix(\"@config.\") x1",
     "orbital-core/crates/runtime/src/client/render_store.rs: strip_prefix(\"@config.\") x2",
-    "orbital-core/crates/runtime/src/kernel/config_forward.rs: strip_prefix(\"@config.\") x2",
+    "orbital-core/crates/runtime/src/kernel/config_forward.rs: strip_prefix(\"@config.\") x1",
     "orbital-lolo/src/check/registry.rs: strip_prefix(\"@config.\") x1",
     "orbital-lolo/src/lower/checks.rs: strip_prefix(\"@config.\") x3",
     "orbital-lolo/src/lower/type_helpers.rs: strip_prefix(\"@config.\") x1",
@@ -1526,14 +1527,7 @@ const RECORD_BUILDER_TOKENS: &[&str] = &["fn record<const N"];
 const RECORD_BUILDERS: &[&str] = &[
     "orbital-canvas/crates/render/src/gpu/mod.rs: fn record<const N x1",
     "orbital-core/crates/base/src/program/value.rs: fn record<const N x1",
-    "orbital-core/crates/runtime/src/kernel/kernel_index_tables.rs: fn record<const N x1",
-    "orbital-core/crates/runtime/src/kernel/kernel_introspect.rs: fn record<const N x1",
-    "orbital-core/crates/runtime/src/kernel/mem_table.rs: fn record<const N x1",
-    "orbital-core/crates/runtime/src/kernel/owners/clock_submit.rs: fn record<const N x1",
-    "orbital-core/crates/runtime/src/kernel/owners/proc_submit.rs: fn record<const N x1",
-    "orbital-core/crates/runtime/src/kernel/owners/sched_submit.rs: fn record<const N x1",
     "orbital-shell-os/templates/sel4-root-task/src/devices.rs: fn record<const N x1",
-    "orbital-shell-rust/runtime/src/runtime.rs: fn record<const N x1",
 ];
 
 #[test]
@@ -1614,13 +1608,14 @@ fn a_shared_command_list_is_mutated_only_through_make_mut() {
     assert!(found.is_empty(), "call Commands::make_mut() where the list is changed: {found:#?}");
 }
 
-/// `(crates-relative path, text)` of every Rust file under `dirs`.
+/// `(crates-relative path, text)` of every production Rust file under `dirs`.
 fn sources_under(dirs: &[&str]) -> Vec<(String, String)> {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("crates dir").to_path_buf();
     let mut files = Vec::new();
     for dir in dirs {
         rust_sources(&crates.join(dir), &crates, &mut files);
     }
+    files.retain(|(rel, _)| !is_test_file(rel));
     assert!(!files.is_empty(), "nothing scanned under {dirs:?}");
     files
 }
@@ -1817,7 +1812,7 @@ const SHELL_RUNTIME_SRC: &str = "orbital-shell-rust/runtime/src";
 fn banned_in(dirs: &[&str], banned: impl Fn(&str, &str) -> bool) -> Vec<String> {
     sources_under(dirs)
         .into_iter()
-        .filter(|(rel, text)| !is_test_file(rel) && code_lines(&non_test(text)).any(|line| banned(rel, line)))
+        .filter(|(rel, text)| code_lines(&non_test(text)).any(|line| banned(rel, line)))
         .map(|(rel, _)| rel)
         .collect()
 }
@@ -1977,7 +1972,6 @@ fn no_deleted_mechanism_returns() {
     }
     let found: Vec<String> = sources_under(&[RUNTIME_SRC, SHELL_RUNTIME_SRC])
         .iter()
-        .filter(|(rel, _)| !is_test_file(rel))
         .flat_map(|(rel, text)| {
             code_lines(&non_test(text))
                 .filter_map(|line| deleted_mechanism(rel, line).map(|name| format!("{rel}: {name}")))
