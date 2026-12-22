@@ -17,6 +17,30 @@ use orbital_core::schema::OrbitalSchema;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// The kernel's one public door, as a host uses it: post a start on the scheduler and wait for its reply.
+pub mod door {
+    use orbital_core::runtime::kernel::viewer_dispatch::{event_start, DispatchStart, PostTo, ViewerDispatch};
+    use orbital_core::runtime::kernel::Turn;
+    use orbital_core::runtime::resumable::{DispatchError, DispatchOutcomes};
+    use orbital_core::Value;
+
+    /// Run `event` on `trait_name` (its `row`, when named) and wait for the outcomes.
+    pub fn run(turn: &Turn<'_>, trait_name: &str, row: Option<&str>, event: &str, payload: Value) -> Result<DispatchOutcomes, DispatchError> {
+        let start = event_start(trait_name.to_string(), row.map(str::to_string), event.to_string(), payload, None, None, None);
+        let dispatch = ViewerDispatch::new(None, None, start);
+        let dispatch = match row {
+            Some(row) => dispatch.addressed_to(trait_name, row),
+            None => dispatch,
+        };
+        turn.post_dispatch(dispatch, PostTo::Viewer).wait()
+    }
+
+    /// Run any other start the kernel publishes (`each_event_start`, `isolated_step_start`, `inbound_start`).
+    pub fn run_start(turn: &Turn<'_>, start: DispatchStart) -> Result<DispatchOutcomes, DispatchError> {
+        turn.post_dispatch(ViewerDispatch::new(None, None, start), PostTo::Viewer).wait()
+    }
+}
+
 /// Maps a behavior-package `orb.prefix` to the npm package name shown in
 /// install hints; an unrecognized prefix is echoed back as-is.
 fn install_hint(prefix: &str) -> String {

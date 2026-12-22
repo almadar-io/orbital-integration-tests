@@ -1,11 +1,10 @@
 // Parity for `std-http1.lolo` against the retired `http/listen` + `http/respond` host operators: RECORDED is what
 // the operators delivered and wrote for each case (captured from a twin run before they were deleted, 2026-10-20).
 mod http1_listen_parity {
-    use orbital_core::runtime::kernel::TurnSteps;
     use orbital_core::effects::Effect;
     use orbital_core::runtime::os_host::completion::{CompletionAnswerer, CompletionDone, KernelCompletionSink};
     use orbital_core::runtime::os_host::{answer_os, OsGrants, OsHandles, OsHost};
-    use orbital_core::runtime::kernel::viewer_dispatch::{DispatchStart, PostTo, ViewerDispatch};
+    use orbital_core::runtime::kernel::viewer_dispatch::{event_start, PostTo, ViewerDispatch};
     use orbital_core::runtime::resumable::{BlockingHost, CallSite, DispatchError, DispatchOutcomes, IoRequest};
     use orbital_core::runtime::{EntitySource, InMemoryEntityCache, KernelConfig, RuntimeKernel};
     use orbital_core::{OrbitalSchema, RuntimeEnvironment, Value};
@@ -72,10 +71,7 @@ mod http1_listen_parity {
         let [_, payload, Value::Object(options)] = args else { return Err(failure("program/dispatch: an address, a payload and options".to_string())) };
         let text = |name: &str| options.get(name).and_then(Value::as_str).map(str::to_string).ok_or_else(|| failure(format!("program/dispatch: option {name}")));
         let (trait_name, event, client) = (text("targetTrait")?, text("event")?, text("clientId")?);
-        let start: DispatchStart = {
-            let (trait_name, event, payload) = (trait_name.clone(), event.clone(), payload.clone());
-            Box::new(move |t| t.start_dispatch(&trait_name, None, &event, payload, None, None))
-        };
+        let start = event_start(trait_name.clone(), None, event.clone(), payload.clone(), None, None, None);
         let outcomes = kernel.host_turn(Some(client.as_str())).post_dispatch(ViewerDispatch::new(None, None, start), PostTo::Viewer).wait().map_err(|e| failure(format!("{e:?}")))?;
         let mut response = orbital_core::EventResponse::from_process_results(&outcomes, &trait_name, &event);
         kernel.stamp_emitted_sources(&mut response);
@@ -214,7 +210,7 @@ mod http1_listen_parity {
 
         /// A host's dispatch through the kernel's one door: the process that owns `on`'s `row` steps it (P-058 pillar 1).
         fn fire_on(&self, on: &str, row: Option<&str>, event: &str, payload: Json) {
-            let outcomes = self.kernel.program_turn().dispatch(on, row, event, v(payload)).unwrap_or_else(|e| panic!("{event}: {e:?}"));
+            let outcomes = orbital_test_support::door::run(&self.kernel.program_turn(), on, row, event, v(payload)).unwrap_or_else(|e| panic!("{event}: {e:?}"));
             self.events.lock().expect("events").extend(emits(&outcomes));
         }
 
@@ -644,10 +640,20 @@ mod http1_listen_parity {
     }
 }
 
+/// `kernel` served on the calling thread, its asks answered from `store`. Hold the sink while the kernel is driven.
+fn hosted(kernel: &std::sync::Arc<orbital_core::runtime::RuntimeKernel>, store: std::sync::Arc<dyn orbital_core::runtime::EntitySource>) -> std::sync::Arc<orbital_core::runtime::os_host::completion::KernelCompletionSink> {
+    use orbital_core::runtime::os_host::completion::KernelCompletionSink;
+    use orbital_core::runtime::resumable::{BlockingHost, DispatchError, DispatchOutcomes, IoRequest};
+    let answerer = crate::router_delivery::answers(move |_: &_, request: &IoRequest| BlockingHost { source: store.as_ref(), service: None, substrate: None }.answer(request));
+    let done = std::sync::Arc::new(|_: &_, _: &str, _: &orbital_core::Value, _: Option<&str>, _: Result<DispatchOutcomes, DispatchError>| {});
+    let sink = std::sync::Arc::new(KernelCompletionSink::new(kernel.clone(), answerer, done).on_calling_thread());
+    orbital_core::runtime::os_host::completion::OsCompletionSink::attached(std::sync::Arc::clone(&sink));
+    sink
+}
+
 mod machine_parity {
-    use orbital_core::runtime::kernel::TurnSteps;
     use orbital_core::effects::Effect;
-    use orbital_core::runtime::resumable::{drive_blocking, BlockingHost, IoRequest};
+    use crate::lolo_parity_harness::hosted;
     use orbital_core::runtime::{EntitySource, InMemoryEntityCache, KernelConfig, RuntimeKernel};
     use orbital_core::{OrbitalSchema, RuntimeEnvironment, Value};
     use serde_json::{json, Value as Json};
@@ -675,9 +681,8 @@ mod machine_parity {
         let kernel = RuntimeKernel::new(RuntimeEnvironment::Server, store.clone(), KernelConfig::default());
         kernel.register_schema(resolved_lolo("almadar-std/behaviors/lolo/dev/atoms/std-machine.lolo")).expect("register");
         let payload: Value = orbital_core::json_value::from_json_value(&json!({ "program": serde_json::to_value(program).expect("program json") })).expect("payload");
-        let progress = kernel.program_turn().start_dispatch("Machine", None, "MACHINE_READ", payload, None, None).unwrap_or_else(|e| panic!("dispatch: {e:?}"));
-        let answer = |request: &IoRequest| BlockingHost { source: store.as_ref(), service: None, substrate: None }.answer(request);
-        let outcomes = drive_blocking(&kernel, progress, &answer).unwrap_or_else(|e| panic!("drive: {e:?}"));
+        let _sink = hosted(&kernel, store);
+        let outcomes = orbital_test_support::door::run(&kernel.program_turn(), "Machine", None, "MACHINE_READ", payload).unwrap_or_else(|e| panic!("dispatch: {e:?}"));
         let answered: Vec<Json> = outcomes
             .iter()
             .flat_map(|(_, o)| {
@@ -1322,8 +1327,7 @@ mod orbital_ref_closure_findings {
 // accepted program in `fixtures/typed-boundaries` is driven on the kernel with payloads generated from the declared
 // payload schema; a refused dispatch, a failed effect or an effect error is a disagreement between validate and the kernel.
 mod typed_boundary_differential {
-    use orbital_core::runtime::kernel::TurnSteps;
-    use orbital_core::runtime::resumable::{drive_blocking, BlockingHost, IoRequest};
+    use crate::lolo_parity_harness::hosted;
     use orbital_core::runtime::{EntitySource, InMemoryEntityCache, KernelConfig, RuntimeKernel};
     use orbital_core::{OrbitalSchema, RuntimeEnvironment, Value};
     use serde_json::{json, Map, Value as Json};
@@ -1483,11 +1487,9 @@ mod typed_boundary_differential {
         (kernel, store)
     }
 
-    fn dispatch(kernel: &RuntimeKernel, store: &Arc<dyn EntitySource>, trait_name: &str, event: &str, payload: &Json) -> Result<(), String> {
+    fn dispatch(kernel: &RuntimeKernel, trait_name: &str, event: &str, payload: &Json) -> Result<(), String> {
         let value: Value = orbital_core::json_value::from_json_value(&payload).map_err(|e| format!("payload does not convert: {e}"))?;
-        let progress = kernel.program_turn().start_dispatch(trait_name, None, event, value, None, None).map_err(|e| format!("dispatch refused: {e}"))?;
-        let answer = |request: &IoRequest| BlockingHost { source: store.as_ref(), service: None, substrate: None }.answer(request);
-        let outcomes = drive_blocking(kernel, progress, &answer).map_err(|e| format!("dispatch failed: {e}"))?;
+        let outcomes = orbital_test_support::door::run(&kernel.program_turn(), trait_name, None, event, value).map_err(|e| format!("dispatch failed: {e}"))?;
         let mut refusals = Vec::new();
         for (name, outcome) in &outcomes {
             if let Some(failure) = &outcome.failure {
@@ -1603,17 +1605,18 @@ mod typed_boundary_differential {
                         }
                         seen.push(payload.clone());
                         let (kernel, store) = boot(schema);
+                        let _sink = hosted(&kernel, store);
                         report.dispatched += 1;
                         let mut refusal = None;
                         for step in path {
                             let step_payload = payload_for(machine, &entities, step, Fill::Minimal);
-                            if let Err(e) = dispatch(&kernel, &store, &machine.trait_name, step, &step_payload) {
+                            if let Err(e) = dispatch(&kernel, &machine.trait_name, step, &step_payload) {
                                 refusal = Some(format!("on the way in, {step} with {step_payload}: {e}"));
                                 break;
                             }
                         }
                         if refusal.is_none() {
-                            refusal = dispatch(&kernel, &store, &machine.trait_name, &edge.event, &payload).err();
+                            refusal = dispatch(&kernel, &machine.trait_name, &edge.event, &payload).err();
                         }
                         match refusal {
                             Some(refusal) => report.disagreements.push(Disagreement { program: name.to_string(), trait_name: machine.trait_name.clone(), state: from.clone(), event: edge.event.clone(), fill, payload, refusal }),

@@ -3,7 +3,6 @@
 
 #[cfg(unix)]
 mod supervisor_host_effects {
-    use orbital_core::runtime::kernel::TurnSteps;
     use orbital_core::effects::Effect;
     use orbital_core::RuntimeEnvironment;
     use orbital_core::schema::{SExpression, TraitReference};
@@ -115,7 +114,7 @@ mod supervisor_host_effects {
 
     struct Rig {
         kernel: Arc<RuntimeKernel>,
-        sink: Arc<KernelCompletionSink>,
+        _sink: Arc<KernelCompletionSink>,
         handles: Arc<OsHandles>,
         events: Arc<Mutex<Events>>,
         errors: Arc<Mutex<Vec<String>>>,
@@ -149,9 +148,8 @@ mod supervisor_host_effects {
             };
             let sink = Arc::new(KernelCompletionSink::new(kernel.clone(), answer, on_done));
             handles.completions.set_sink(sink.clone());
-            let rig = Rig { kernel, sink, handles, events, errors };
-            let progress = rig.kernel.program_turn().start_dispatch("Supervisor", None, "START", Value::Null, None, None).expect("START");
-            let outcomes = rig.sink.drive(progress).expect("START drives to its end");
+            let rig = Rig { kernel, _sink: sink, handles, events, errors };
+            let outcomes = orbital_test_support::door::run(&rig.kernel.program_turn(), "Supervisor", None, "START", Value::Null).expect("START drives to its end");
             lock(&rig.events).extend(emits(&outcomes));
             rig
         }
@@ -202,8 +200,7 @@ mod supervisor_host_effects {
 
     fn send(rig: &Rig, event: &str, payload: Json) {
         let payload: Value = orbital_core::json_value::from_json_value(&payload).expect("payload");
-        let progress = rig.kernel.program_turn().start_dispatch("Supervisor", None, event, payload, None, None).expect(event);
-        let outcomes = rig.sink.drive(progress).expect("the request drives to its end");
+        let outcomes = orbital_test_support::door::run(&rig.kernel.program_turn(), "Supervisor", None, event, payload).expect(event);
         lock(&rig.events).extend(emits(&outcomes));
     }
 

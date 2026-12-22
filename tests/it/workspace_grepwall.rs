@@ -1361,38 +1361,19 @@ const AUXILIARY_WALK_TOKENS: &[&str] = &["auxiliary_entities.iter()", "auxiliary
 
 /// G-ORBITAL-CORE-439: walks of an orbital's auxiliaries beside `Orbital::entity_refs()`. Shrinks only.
 const AUXILIARY_WALKS: &[&str] = &[
-    "orbital-cli/src/commands/program_host.rs: auxiliary_entities.iter() x1",
-    "orbital-cli/src/commands/program_host.rs: auxiliary_entities.iter_mut() x1",
-    "orbital-compiler/src/phases/enrich.rs: auxiliary_entities.iter_mut() x1",
-    "orbital-compiler/src/phases/inline/context.rs: auxiliary_entities.iter() x3",
-    "orbital-compiler/src/phases/inline/entity.rs: auxiliary_entities.iter() x1",
-    "orbital-compiler/src/phases/inline/entity.rs: auxiliary_entities.iter_mut() x2",
-    "orbital-compiler/src/phases/inline/mod.rs: auxiliary_entities.iter() x10",
-    "orbital-compiler/src/phases/inline/mod.rs: auxiliary_entities.iter_mut() x1",
-    "orbital-compiler/src/phases/inline/orbital.rs: auxiliary_entities.iter() x3",
-    "orbital-compiler/src/phases/inline/orbital.rs: auxiliary_entities.iter_mut() x1",
-    "orbital-compiler/src/phases/inline/qualify.rs: auxiliary_entities.iter_mut() x1",
-    "orbital-compiler/src/phases/inline/rewrite.rs: auxiliary_entities.iter() x2",
+    "orbital-compiler/src/phases/inline/context.rs: auxiliary_entities.iter() x1",
+    "orbital-compiler/src/phases/inline/mod.rs: auxiliary_entities.iter() x4",
+    "orbital-compiler/src/phases/inline/orbital.rs: auxiliary_entities.iter() x2",
     "orbital-compiler/src/phases/inline/sigil_types.rs: auxiliary_entities.iter() x1",
     "orbital-compiler/src/phases/inline/trait.rs: auxiliary_entities.iter() x1",
-    "orbital-compiler/src/phases/lazy.rs: auxiliary_entities.iter() x2",
-    "orbital-compiler/src/phases/program/await_render.rs: auxiliary_entities.iter() x1",
-    "orbital-compiler/src/phases/resolve.rs: auxiliary_entities.iter() x1",
-    "orbital-compiler/src/phases/validation/expressions/effect/expected_types.rs: auxiliary_entities.iter() x1",
     "orbital-compiler/src/phases/validation/mod.rs: auxiliary_entities.iter() x1",
-    "orbital-compiler/src/phases/validation/report.rs: auxiliary_entities.iter() x1",
-    "orbital-compiler/src/phases/validation/types/union_arms.rs: auxiliary_entities.iter() x1",
     "orbital-core/crates/eval/src/stamp.rs: auxiliary_entities.iter() x1",
     "orbital-core/crates/eval/src/type_scope/identity.rs: auxiliary_entities.iter() x1",
     "orbital-core/crates/runtime/src/kernel/contract_query.rs: auxiliary_entities.iter() x2",
     "orbital-core/crates/runtime/src/kernel/guests.rs: auxiliary_entities.iter_mut() x1",
     "orbital-core/crates/runtime/src/kernel/load_check.rs: auxiliary_entities.iter() x1",
     "orbital-core/crates/runtime/src/kernel/registration.rs: auxiliary_entities.iter() x5",
-    "orbital-lolo/src/lower/checks.rs: auxiliary_entities.iter() x1",
-    "orbital-lolo/src/unlower/mod.rs: auxiliary_entities.iter() x1",
-    "orbital-lolo/src/unlower/orbital.rs: auxiliary_entities.iter() x2",
-    "orbital-shell-rust/runtime/src/runtime.rs: auxiliary_entities.iter() x1",
-    "orbital-wasm/src/stored.rs: auxiliary_entities.iter() x1",
+    "orbital-lolo/src/unlower/orbital.rs: auxiliary_entities.iter() x1",
 ];
 
 #[test]
@@ -1581,13 +1562,7 @@ const SHELL_DECISION_TOKENS: &[&str] = &[
 
 /// G-CROSS-1284 (routing and viewer epoch) and the `.lolo` editor's brace search. Shrinks only.
 const SHELL_DECISIONS: &[&str] = &[
-    "orbital-shell-typescript/core/index.ts: defaultPage x1",
-    "orbital-shell-typescript/core/index.ts: notFoundPage x1",
     "orbital-shell-typescript/core/src/lolo-document/index.ts: indexOf('{') x2",
-    "orbital-shell-typescript/core/src/route-match.ts: defaultPage x1",
-    "orbital-shell-typescript/core/src/route-match.ts: notFoundPage x1",
-    "orbital-shell-typescript/templates/almadar-shell/packages/client/src/App.tsx: nextViewerEpoch x2",
-    "orbital-shell-typescript/templates/almadar-shell/packages/client/src/viewer-epoch.ts: nextViewerEpoch x1",
 ];
 
 #[test]
