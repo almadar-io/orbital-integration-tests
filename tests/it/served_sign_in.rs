@@ -296,17 +296,7 @@ impl orbital_core::client::bridge::ServerBridge for OwnHost {
     }
 
     fn send_request(&self, orbital: &str, request: &orbital_core::effects::response::EventRequest) -> Result<orbital_core::effects::response::EventResponse, orbital_core::client::http::BridgeError> {
-        let answer = self.0.send_request(orbital, request);
-        if std::env::var("PROBE_OUT").is_ok() {
-            let asked = serde_json::to_value(request).expect("json");
-            let told = answer.as_ref().ok().map(|a| serde_json::to_value(a).expect("json"));
-            let names: Vec<String> = told.as_ref().and_then(|t| t["emittedEvents"].as_array().cloned()).into_iter().flatten().map(|e| format!("{}<{}", e["event"], e["source"]["trait"])).collect();
-            if asked["event"] == "TAB_TICK" {
-                std::fs::write(format!("{}/raw-tick.json", std::env::var("PROBE_OUT").expect("out")), json!({ "asked": asked, "told": told }).to_string()).expect("written");
-            }
-            println!("RAW asked {} mount {} traits {} already {} => {names:?} {:?}", asked["event"], asked["mount"], asked["traits"], asked["alreadyDelivered"], answer.as_ref().err());
-        }
-        answer
+        self.0.send_request(orbital, request)
     }
 }
 
@@ -402,45 +392,4 @@ fn a_signed_in_page_is_told_again_each_time_the_browsers_kernel_starts() {
         }
     }
     assert!(wrong.is_empty(), "the page shows the news:\n{}", wrong.join("\n"));
-}
-
-#[test]
-fn probe_review_page() {
-    use orbital_core::client::client_kernel::{ClientIn, PortDriver};
-    use orbital_core::runtime::kernel::page_circuit::HostCredential;
-    let (Ok(file), Ok(base)) = (std::env::var("PROBE_PROGRAM"), std::env::var("PROBE_BASE")) else { return };
-    let text = std::fs::read(file).expect("the program");
-    let stamp = chrono::Utc::now().timestamp_millis();
-    for start in 0..2 {
-        let bridge = orbital_core::client::http::SyncServerBridge::new(&base);
-        bridge.set_bearer(std::env::var("PROBE_BEARER").ok());
-        let program = orbital_core::json_value::program_from_json(&text).unwrap_or_else(|e| panic!("parse: {e}"));
-        let client = PortDriver::new(program, format!("probe-{stamp}"), Some(Arc::new(OwnHost(bridge))), None).unwrap_or_else(|e| panic!("load: {e}"));
-        let show = |what: &str, outs: Vec<orbital_core::client::client_kernel::ClientOut>| {
-            for out in outs {
-                let text = format!("{out:?}");
-                let told: Vec<&str> = ["TAB_VIEW", "TAB_TICK", "CHANGE_TOLD", "WHO_DRAWN", "REVIEW_OPEN", "AGENT_PRESENCE"].into_iter().filter(|n| text.contains(n)).collect();
-                if let orbital_core::client::client_kernel::ClientOut::Folded { response, .. } = &out {
-                    let json = serde_json::to_value(response).expect("json");
-                    if told.contains(&"TAB_VIEW") {
-                        for e in json["emittedEvents"].as_array().into_iter().flatten() {
-                            println!("EMIT {start} {} source {} external {} rest {:?}", e["event"], e["source"], e["external"], e.as_object().map(|o| o.keys().collect::<Vec<_>>()));
-                        }
-                        std::fs::write(format!("{}/answer-{start}.json", std::env::var("PROBE_OUT").expect("out")), json.to_string()).expect("written");
-                    }
-                }
-                println!("PROBE {start} {what}: {} {told:?}", text.chars().take(330).collect::<String>());
-            }
-            let row = serde_json::to_value(&client.port().kernel().snapshot_trait("ReviewWorkspace", None).entity).expect("a row");
-            println!("PROBE {start} {what} => stage {} viewAt {}", row["view"]["stage"], row["viewAt"]);
-        };
-        client.post(ClientIn::Credential { credential: HostCredential::Restoring, subject: None });
-        client.post(ClientIn::Navigate { path: "/review/review-fixture/test".into(), params: None, crumb: None, replace: None });
-        show("open", client.run_blocking(0));
-        client.post(ClientIn::Credential { credential: HostCredential::Held, subject: Some("probe".into()) });
-        show("held", client.run_blocking(1));
-        for t in [2_000, 31_000] {
-            show("later", client.run_blocking(t));
-        }
-    }
 }
