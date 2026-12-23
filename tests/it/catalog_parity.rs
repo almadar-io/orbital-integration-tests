@@ -600,7 +600,7 @@ fn strict_guest() -> Json {
 #[test]
 fn a_failed_guest_step_does_not_fail_the_next_step_of_the_same_guest() {
     let opener = Opener::new(&json!({ "kernel": [{ "target": "guest", "kinds": ["spawn"] }] })).unwrap();
-    opener.run("OPEN", json!({ "program": strict_guest(), "route": "/" })).unwrap();
+    opener.run("OPEN", json!({ "program": strict_guest(), "route": "/", "integrations": "live" })).unwrap();
     let bad = opener.run("CALL", json!({ "address": "T.BAD", "payload": null }));
     assert!(bad.is_err(), "the bad step is refused: {bad:?}");
     let good = opener.run("CALL", json!({ "address": "T.GOOD", "payload": null }));
@@ -610,10 +610,10 @@ fn a_failed_guest_step_does_not_fail_the_next_step_of_the_same_guest() {
 #[test]
 fn control_a_fresh_guest_opened_after_a_failed_step_mounts() {
     let opener = Opener::new(&json!({ "kernel": [{ "target": "guest", "kinds": ["spawn"] }] })).unwrap();
-    opener.run("OPEN", json!({ "program": strict_guest(), "route": "/" })).unwrap();
+    opener.run("OPEN", json!({ "program": strict_guest(), "route": "/", "integrations": "live" })).unwrap();
     let _ = opener.run("CALL", json!({ "address": "T.BAD", "payload": null }));
     let _ = opener.run("CLOSE", Json::Null);
-    let reopened = opener.run("OPEN", json!({ "program": strict_guest(), "route": "/" }));
+    let reopened = opener.run("OPEN", json!({ "program": strict_guest(), "route": "/", "integrations": "live" }));
     assert!(reopened.is_ok(), "{reopened:?}");
 }
 
