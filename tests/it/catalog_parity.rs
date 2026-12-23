@@ -24,6 +24,8 @@ const GUEST_PLACEHOLDER: &str = "<guest>";
 const FIRING_KINDS: [&str; 3] = ["event", "event-list", "event-map"];
 const LAUNCHPAD: &str = "packages/almadar-std/behaviors/lolo/dev/organisms/std-launchpad.lolo";
 const GUEST_SESSION_TRAIT: &str = "GuestSession";
+/// The one viewer session the opener is driven in: a call naming none steps in a session that ends with its work.
+const OPENER_SESSION: &str = "catalog-parity-opener";
 
 /// The directory `orb` runs from in the monorepo (its working directory), where package discovery starts.
 fn workspace_root() -> PathBuf {
@@ -193,9 +195,10 @@ impl Opener {
     /// Dispatches `event` on the opener and reads back what the guest answered: `Ok(answer)` or `Err(refusal)`.
     fn run(&self, event: &str, payload: Json) -> Result<Json, String> {
         // Each call reads only what this event answered, never an earlier call's answer or refusal.
-        self.host.dispatch(None, "Opener", RUN_ENTITY, "RESET", orbital_core::Value::Null).map_err(|e| format!("opener RESET: {e}"))?;
-        self.host.dispatch(None, "Opener", RUN_ENTITY, event, value_of(payload)?).map_err(|e| format!("opener {event}: {e}"))?;
-        let mut entity = orbital_core::json_value::value_to_json(&self.host.kernel().program_turn().snapshot_trait("Opener", Some(RUN_ENTITY)).entity);
+        let session = Some(OPENER_SESSION);
+        self.host.dispatch(session, "Opener", RUN_ENTITY, "RESET", orbital_core::Value::Null).map_err(|e| format!("opener RESET: {e}"))?;
+        self.host.dispatch(session, "Opener", RUN_ENTITY, event, value_of(payload)?).map_err(|e| format!("opener {event}: {e}"))?;
+        let mut entity = orbital_core::json_value::value_to_json(&self.host.kernel().host_turn(session).snapshot_trait("Opener", Some(RUN_ENTITY)).entity);
         let mut take = |key: &str| entity.get_mut(key).map(Json::take).filter(|v| !v.is_null());
         if let Some(refusal) = take("failed") {
             return Err(guest_error(&refusal));
