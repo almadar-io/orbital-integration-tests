@@ -1,0 +1,133 @@
+app agent-host-e2e [
+  version: "1.0.0",
+  inbound: ["cli-host"],
+  kernel: { "guest": [spawn, declared, program] },
+  env: ["CORS_ORIGIN", "PORT", "VAPID_PUBLIC_KEY", "ORB_TICK_INVOKER", "ALMADAR_API_KEY_SALT", "NODE_ENV", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE", "FIREBASE_PROJECT_ID", "FIREBASE_SERVICE_ACCOUNT_PATH", "ALMADAR_INTEGRATIONS_MODE"],
+  fs: { "/srv/orb/apps/**": [read], cwd: "dist/client/**": [read] },
+  net: { "127.0.0.1", env PORT: [listen] },
+  description: "agent-host-e2e — the host of orbital-integration-tests' agent fixture, wired as almadar-central-orb: std-http-server, std-app-route and std-program-host over an apps folder (the test puts its own in place of /srv/orb/apps). A request with a bearer signs its caller in to the hosted app before the app's hook runs."
+]
+
+uses Server from "std/behaviors/std-http-server"
+uses Host from "std/behaviors/std-program-host"
+uses Route from "std/behaviors/std-app-route"
+
+orbital Api = Server.orbitals.HttpServerOrbital {
+  config {
+    host: "127.0.0.1"
+    portFromEnv: true
+  }
+  traits {
+    ServerRouter {
+      config {
+        externalPrefixes: ["/api/orbitals", "/api/hooks/", "/apps/"]
+      }
+    }
+    StreamTicketer {
+      listens {
+        ApiServerRouter.STREAM_OPEN_REQUESTED -> TAKE_TICKET per (str/concat "take-" @payload.ticket)
+        ApiServerRouter.MINT_REQUESTED -> MINT_TICKET per (str/concat "mint-" (default @payload.requestId 0))
+        Routes.RoutesAppRoute.APP_STREAM_TAKE -> TAKE_TICKET per (str/concat "take-" @payload.ticket)
+        Routes.RoutesAppRoute.APP_TICKET_MINT -> MINT_TICKET per (str/concat "mint-" (default @payload.requestId 0))
+        ApiTicketMint.TOKEN_MINTED -> TOKEN_MINTED per @payload.key
+        ApiTicketMint.TOKEN_REFUSED -> TOKEN_REFUSED per @payload.key
+        ApiTicketTake.TOKEN_RESOLVED -> TOKEN_RESOLVED per @payload.key
+        ApiTicketTake.TOKEN_REFUSED -> TOKEN_REFUSED per @payload.key
+      }
+    }
+    ServerSse {
+      listens {
+        ApiServerRouter.SSE_OPEN -> SSE_OPEN per (str/concat "sse-" @payload.requestId)
+        Routes.RoutesAppRoute.SSE_OPEN -> SSE_OPEN per (str/concat "sse-" @payload.requestId)
+        ApiServerDispatch.SSE_OPEN -> SSE_OPEN per (str/concat "sse-" @payload.requestId)
+        ApiServerDispatch.SSE_SEND -> SSE_SEND per (str/concat "sse-" @payload.requestId)
+        ApiServerDispatch.SSE_CLOSE -> SSE_CLOSE per (str/concat "sse-" @payload.requestId)
+        ApiServerLiveFeed.SSE_SEND -> SSE_SEND per (str/concat "sse-" @payload.requestId)
+        ApiServerLiveFeed.SSE_CLOSE -> SSE_CLOSE per (str/concat "sse-" @payload.requestId)
+        ApiHttp1.STREAM_IDLE -> STREAM_IDLE per (str/concat "sse-" @payload.requestId)
+        ApiHttp1.STREAM_CLOSED -> STREAM_CLOSED per (str/concat "sse-" @payload.requestId)
+      }
+    }
+    ServerLiveFeed {
+      listens {
+        ApiServerRouter.STREAM_AUTHORIZED -> STREAM_AUTHORIZED per (str/concat "live-" @payload.requestId)
+        Routes.RoutesAppRoute.APP_STREAM_AUTHORIZED -> STREAM_AUTHORIZED per (str/concat "live-" @payload.requestId)
+        ApiServerSse.SSE_CLOSED -> SSE_CLOSED per (str/concat "live-" @payload.requestId)
+      }
+    }
+    ServerCompress {
+      listens {
+        ApiHttp1.REQUEST_RECEIVED -> REQUEST_RECEIVED per (str/concat "cmp-" @payload.requestId)
+        ApiHttp1.STREAM_CLOSED -> STREAM_CLOSED per (str/concat "cmp-" @payload.requestId)
+        ApiServerRouter.RESPOND -> ANSWER per (str/concat "cmp-" @payload.requestId)
+        ApiServerStatic.RESPOND -> ANSWER per (str/concat "cmp-" @payload.requestId)
+        ApiServerDispatch.RESPOND -> ANSWER per (str/concat "cmp-" @payload.requestId)
+        ApiCompressPolicy.HTTP_DECIDED -> HTTP_DECIDED per (str/concat "cmp-" @payload.requestId)
+        Routes.RoutesAppRoute.RESPOND -> ANSWER per (str/concat "cmp-" @payload.requestId)
+        ApiCompressGzip.GZIP_ANSWERED -> GZIP_ANSWERED per @payload.key
+        ApiCompressGzip.GZIP_REFUSED -> GZIP_REFUSED per @payload.key
+        ApiCompressBrotli.BROTLI_ANSWERED -> BROTLI_ANSWERED per @payload.key
+        ApiCompressBrotli.BROTLI_REFUSED -> BROTLI_REFUSED per @payload.key
+      }
+    }
+  }
+}
+
+orbital Routes = Route.orbitals.AppRouteOrbital {
+  traits {
+    AppRouteTicket {
+      listens {
+        RoutesAppRoute.TICKET_WAIT -> TICKET_WAIT per @payload.key
+        RoutesAppRoute.TICKET_WAIT_DROP -> TICKET_WAIT_DROP per @payload.key
+        Api.ApiStreamTicketer.TICKET_TAKEN -> TICKET_TAKEN per (str/concat "atkt-" @payload.ticket)
+        Api.ApiStreamTicketer.TICKET_REFUSED -> TICKET_REFUSED per (str/concat "atkt-" (default @payload.ticket ""))
+      }
+    }
+    AppRoute {
+      listens {
+        RoutesAppRouteTicket.TICKET_SPENT -> TICKET_SPENT per @payload.key
+        RoutesAppRouteTicket.TICKET_DENIED -> TICKET_DENIED per @payload.key
+        Api.ApiServerRouter.ROUTE_EXTERNAL -> ROUTE_EXTERNAL per (str/concat "app-" @payload.requestId)
+        Api.ApiServerRouter.REQUEST_ANSWERED -> REQUEST_ANSWERED per (str/concat "app-" @payload.requestId)
+        Api.ApiServerStatic.REQUEST_ANSWERED -> REQUEST_ANSWERED per (str/concat "app-" @payload.requestId)
+        Hosted.HostedDispatchRow.APP_ANSWERED -> APP_ANSWERED per (str/concat "app-" (array/nth (str/split @payload.key "-") 0))
+        Hosted.HostedProgramApps.APP_FAILED -> APP_FAILED per (str/concat "app-" (array/nth (str/split @payload.key "-") 0))
+        Hosted.HostedDispatchRow.APP_FAILED -> APP_FAILED per (str/concat "app-" (array/nth (str/split @payload.key "-") 0))
+        Hosted.HostedProgramApps.APP_GUEST_ANSWERED -> APP_GUEST_ANSWERED per (str/concat "app-" (array/nth (str/split @payload.key "-") 0))
+        Api.ApiStreamTicketer.TICKET_MINTED -> TICKET_MINTED per (str/concat "app-" (default @payload.requestId 0))
+        Api.ApiStreamTicketer.TICKET_REFUSED -> TICKET_REFUSED per (str/concat "app-" (default @payload.requestId 0))
+        Api.ApiHttp1.STREAM_CLOSED -> STREAM_CLOSED per (str/concat "app-" @payload.requestId)
+      }
+    }
+  }
+}
+
+orbital Hosted = Host.orbitals.ProgramHostOrbital {
+  traits {
+    ProgramApps {
+      config {
+        appsDir: "/srv/orb/apps"
+      }
+      listens {
+        Routes.RoutesAppRoute.APP_REQUEST -> APP_REQUEST per (str/concat "app-" @payload.app)
+        Routes.RoutesAppRoute.APP_GUEST -> APP_GUEST per (str/concat "app-" @payload.app)
+        HostedDispatchRow.APP_CRASHED -> APP_CRASHED per (str/concat "app-" @payload.app)
+        HostedCrashWindow.RESTART_ALLOWED -> APP_RESTART_ALLOWED per (str/concat "app-" @payload.key)
+        HostedCrashWindow.RESTART_REFUSED -> APP_RESTART_REFUSED per (str/concat "app-" @payload.key)
+        HostedAppsIndex.APP_RESIDENT -> APP_RESIDENT per (str/concat "app-" @payload.app)
+        HostedAppsIndex.APP_SLOT_LIST -> APP_SLOT_LIST per (str/concat "app-" @payload.app)
+        HostedEnvCli.ENV_TEXT_PARSED -> ENV_PARSED per (str/concat "app-" @payload.requestId)
+        HostedEnvCli.ENV_TEXT_REFUSED -> ENV_REFUSED per (str/concat "app-" @payload.requestId)
+      }
+    }
+    AppsIndex {
+      config {
+        resident: ["agent"]
+      }
+      listens {
+        HostedProgramApps.APP_SLOT_UP -> APP_SLOT_UP
+        HostedProgramApps.APP_SLOT_LISTED -> APP_SLOT_LISTED
+      }
+    }
+  }
+}

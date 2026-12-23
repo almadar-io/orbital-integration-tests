@@ -1,0 +1,199 @@
+app hook-chain-e2e [
+  version: "1.0.0",
+  inbound: ["direct", "nested", "settled"],
+  env: ["CORS_ORIGIN", "PORT", "VAPID_PUBLIC_KEY", "ORB_TICK_INVOKER", "ALMADAR_API_KEY_SALT", "NODE_ENV", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE", "FIREBASE_PROJECT_ID", "FIREBASE_SERVICE_ACCOUNT_PATH", "ALMADAR_INTEGRATIONS_MODE"],
+  fs: { cwd: "data/**": [read, write, create, remove], cwd: "dist/client/**": [read] },
+  net: { "127.0.0.1", env PORT: [listen], "127.0.0.1:47614": [tcp] },
+  description: "hook-chain-e2e — three hooks of a hosted app, each answered later through one worker reached by a keyed program/dispatch: direct asks it in the hook's own step, nested asks it from the step a program/inputs answer runs, settled does as nested and answers when the dispatch itself reports back.",
+  egress: ["http://127.0.0.1:47614"],
+  store: Rows
+]
+
+uses Server from "std/behaviors/std-http-server"
+uses RowStoreA from "std/behaviors/std-row-store-file"
+
+orbital Rows = RowStoreA.orbitals.RowStoreFileOrbital {
+  traits {
+    RowStoreDriver {
+      config { dir: "data/rows/" }
+    }
+  }
+}
+
+orbital Api = Server.orbitals.HttpServerOrbital {
+  config {
+    host: "127.0.0.1"
+    identityEntity: Person
+    createIdentity: true
+    createRole: "reviewer"
+    keysHost: "127.0.0.1"
+    keysPort: 47614
+    keysTls: false
+    keysPath: "/jwks"
+  }
+}
+
+orbital Chain {
+  entity Step [runtime] {
+    id : string!
+  }
+
+  trait Direct -> Step {
+    initial: open
+
+    state open {
+      INIT -> open
+      DIRECT -> open
+        (program/dispatch "Chain.Worker.WORK" { asked: "direct" } { key: "direct-work", emit: { success: DIRECT_SENT, failure: DIRECT_FAILED } })
+      DIRECT_SENT -> open
+      DIRECT_WORKED -> open when (= ?asked "direct")
+        (emit DIRECT_ANSWERED { status: 200, body: ?who })
+      DIRECT_FAILED -> open
+        (emit DIRECT_ANSWERED { status: 502, body: ?error })
+    }
+
+    emits {
+      DIRECT_ANSWERED -> internal { status : number! body : string! headers : Map string string }
+        @description "The hook's HTTP answer."
+    }
+
+    listens {
+      DIRECT -> inbound "direct" answers DIRECT_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "One request."
+      Worker.WORKED -> DIRECT_WORKED
+      DIRECT_WORKED { asked : string! who : string! }
+        @description "The worker's result."
+      DIRECT_SENT { value : { ok : boolean! }! }
+        @description "The dispatch ended."
+      DIRECT_FAILED { error : string! }
+        @description "An ask failed."
+    }
+  }
+
+  trait Nested -> Step {
+    initial: open
+
+    state open {
+      INIT -> open
+      NESTED -> open
+        (program/inputs { select: [{ event: "Chain.Worker.WORK" }] } { key: "nested-list", emit: { success: NESTED_LISTED, failure: NESTED_FAILED } })
+      NESTED_LISTED -> open
+        (program/dispatch "Chain.Worker.WORK" { asked: "nested" } { key: "nested-work", emit: { success: NESTED_SENT, failure: NESTED_FAILED } })
+      NESTED_SENT -> open
+      NESTED_WORKED -> open when (= ?asked "nested")
+        (emit NESTED_ANSWERED { status: 200, body: ?who })
+      NESTED_FAILED -> open
+        (emit NESTED_ANSWERED { status: 502, body: ?error })
+    }
+
+    emits {
+      NESTED_ANSWERED -> internal { status : number! body : string! headers : Map string string }
+        @description "The hook's HTTP answer."
+    }
+
+    listens {
+      NESTED -> inbound "nested" answers NESTED_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "One request."
+      Worker.WORKED -> NESTED_WORKED
+      NESTED_WORKED { asked : string! who : string! }
+        @description "The worker's result."
+      NESTED_LISTED { value : { inputs : [{ address : string! }]! }! }
+        @description "The program's inputs came."
+      NESTED_SENT { value : { ok : boolean! }! }
+        @description "The dispatch ended."
+      NESTED_FAILED { error : string! }
+        @description "An ask failed."
+    }
+  }
+
+  trait Settled -> Step {
+    initial: open
+
+    state open {
+      INIT -> open
+      SETTLED -> open
+        (program/inputs { select: [{ event: "Chain.Worker.WORK" }] } { key: "settled-list", emit: { success: SETTLED_LISTED, failure: SETTLED_FAILED } })
+      SETTLED_LISTED -> open
+        (program/dispatch "Chain.Worker.WORK" { asked: "settled" } { key: "settled-work", emit: { success: SETTLED_SENT, failure: SETTLED_FAILED } })
+      SETTLED_SENT -> open
+        (emit SETTLED_ANSWERED { status: 200, body: (if ?value.ok "sent" "refused") })
+      SETTLED_FAILED -> open
+        (emit SETTLED_ANSWERED { status: 502, body: ?error })
+    }
+
+    emits {
+      SETTLED_ANSWERED -> internal { status : number! body : string! headers : Map string string }
+        @description "The hook's HTTP answer."
+    }
+
+    listens {
+      SETTLED -> inbound "settled" answers SETTLED_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "One request."
+      SETTLED_LISTED { value : { inputs : [{ address : string! }]! }! }
+        @description "The program's inputs came."
+      SETTLED_SENT { value : { ok : boolean! }! }
+        @description "The dispatch ended."
+      SETTLED_FAILED { error : string! }
+        @description "An ask failed."
+    }
+  }
+
+  trait Worker -> Step {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      WORK -> idle
+        (emit WORKED { asked: ?asked, who: @user.id })
+    }
+
+    emits {
+      WORKED -> external { asked : string! who : string! }
+        @description "What was asked, and who the step ran as."
+    }
+
+    listens {
+      WORK -> input { asked : string! }
+        @description "Do one piece of work."
+    }
+  }
+
+  page boot as ChainStart -> Direct, Nested, Settled, Worker
+}
+
+orbital People {
+  entity Hello [runtime] {
+    id : string!
+  }
+
+  entity Person [persistent: people, identity] {
+    @read none "The fixture's callers read only themselves through @user."
+    @create none "Identity rows are made by identity/sign-in from the verified claims."
+    @update none "Nothing changes a person here."
+    @delete none "Nothing removes a person here."
+    id : string! @description "The verified subject."
+    email : string @description "The verified email claim." = ""
+    name : string @description "The verified name claim." = ""
+    role : string @description "What the person may do." = ""
+  }
+
+  trait Greeting -> Hello {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (render-ui main { type: "typography", content: "An agent endpoint." })
+    }
+  }
+
+  page "/" as Home -> Greeting
+}

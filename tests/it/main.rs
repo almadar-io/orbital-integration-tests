@@ -10,6 +10,7 @@ mod nominalize_ts_diff;
 mod presence_typing;
 mod recursive_named_struct_codegen;
 mod served_sign_in;
+mod signed_in_mcp_chain;
 mod shell_program_parity;
 mod shell_template_toolchain;
 mod template_tsconfig;
