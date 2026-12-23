@@ -5,6 +5,7 @@
 //! exactly by one function for every host; a difference is a host defect (CLAUDE.md rule 8), never the scenario's.
 
 use orbital_core::effects::response::{EventRequest, EventResponse};
+use orbital_core::embed::host_port::{HostPort, PortIn, PortOut};
 use orbital_core::embed::{EmbeddedServer, ServerProgress, ServerRefusal};
 use orbital_core::runtime::kernel::schedule::{RecordedEntry, RecordedMessage, Schedule};
 use orbital_core::runtime::DispatchClock;
@@ -231,13 +232,29 @@ fn play(twin: &Json) -> Vec<String> {
 }
 
 struct ServerPlayed {
-    server: EmbeddedServer,
+    port: HostPort,
     seen: usize,
     now: Arc<AtomicU64>,
     live: HashMap<String, u64>,
 }
 
 impl ServerPlayed {
+    fn server(&self) -> &EmbeddedServer {
+        self.port.server()
+    }
+
+    /// The boot mounts, posted through the host port as an in-process host starts.
+    fn boot(&mut self, now_ms: u64) -> Vec<Result<EventResponse, ServerRefusal>> {
+        self.port.post(PortIn::Boot { side: ProtocolSide::Server, entity_id: None }, now_ms);
+        std::iter::from_fn(|| self.port.take())
+            .filter_map(|out| match out {
+                PortOut::Reply { result, .. } => Some(result),
+                PortOut::Asks { requests, .. } => panic!("the twin program asks the host for {requests:?}"),
+                PortOut::Relayed { .. } | PortOut::NextWake { .. } => None,
+            })
+            .collect()
+    }
+
     /// The answer of a request the server took: a queued one is taken from [`EmbeddedServer::next`] under its ticket.
     fn answered(&self, progress: Result<ServerProgress, ServerRefusal>) -> Result<EventResponse, ServerRefusal> {
         match progress? {
@@ -246,7 +263,7 @@ impl ServerPlayed {
             ServerProgress::Queued { ticket } => {
                 let deadline = Instant::now() + BOUND;
                 loop {
-                    match self.server.next() {
+                    match self.server().next() {
                         Some((answered, progress)) if answered == ticket => return self.answered(progress),
                         Some(_) => {}
                         None => {
@@ -260,11 +277,11 @@ impl ServerPlayed {
     }
 
     fn start(&self, orbital: &str, request: EventRequest) -> Result<EventResponse, ServerRefusal> {
-        self.answered(self.server.start(orbital, request))
+        self.answered(self.server().start(orbital, request))
     }
 
     fn orbital_of(&self, trait_name: &str) -> String {
-        self.server.kernel().orbital_of_trait(trait_name).unwrap_or_else(|| panic!("no orbital declares {trait_name}"))
+        self.server().kernel().orbital_of_trait(trait_name).unwrap_or_else(|| panic!("no orbital declares {trait_name}"))
     }
 }
 
@@ -295,17 +312,17 @@ impl TwinHost for ServerPlayed {
         let viewer = step["viewer"].as_str();
         let answers: Vec<Result<EventResponse, ServerRefusal>> = match step["do"].as_str().unwrap() {
             "boot" => {
-                let booted = self.server.boot_requests(ProtocolSide::Server, None).into_iter().map(|(orbital, request)| self.start(&orbital, request)).collect();
                 let start = self.now.load(Ordering::SeqCst);
-                assert!(self.server.tick_pass(start).is_empty(), "the tick timer's first pass only captures the clock");
+                let booted = self.boot(start);
+                assert!(self.server().tick_pass(start).is_empty(), "the tick timer's first pass only captures the clock");
                 booted
             }
             "mount" => {
                 let viewer = viewer.expect("a mount names its viewer");
                 let route = step["route"].as_str().expect("a mount names its route");
-                let stream = self.server.open_live_stream(viewer, None).expect("the viewer opens its live stream");
+                let stream = self.server().open_live_stream(viewer, None).expect("the viewer opens its live stream");
                 self.live.insert(viewer.to_string(), stream);
-                let seeds = self.server.kernel().host_turn(Some(viewer)).route_mounts(route);
+                let seeds = self.server().kernel().host_turn(Some(viewer)).route_mounts(route);
                 let first = seeds.first().expect("the route mounts a trait");
                 let orbital = self.orbital_of(&first.r#trait);
                 let request = EventRequest {
@@ -333,19 +350,19 @@ impl TwinHost for ServerPlayed {
                 let at = step["at"].as_u64().expect("a wake names its instant");
                 self.now.store(at, Ordering::SeqCst);
                 let mut ran = Vec::new();
-                for (orbital, ticks) in self.server.wake(at).ticks {
-                    for fired in ticks {
-                        ran.push(self.start(&orbital, orbital_core::embed::tick_request(&fired)));
+                for (orbital, requests) in self.server().drive_due(at).requests {
+                    for request in requests {
+                        ran.push(self.start(&orbital, request));
                     }
                 }
                 ran
             }
             "endSession" => {
                 let viewer = viewer.expect("an end names its viewer");
-                assert!(self.server.close_live_stream(self.live.remove(viewer).expect("the viewer's live stream is open")));
+                assert!(self.port.server().close_live_stream(self.live.remove(viewer).expect("the viewer's live stream is open")));
                 let deadline = Instant::now() + BOUND;
-                let ended = |played: &Self| played.server.recorded_schedule()[played.seen..].iter().any(|e| e.message() == RecordedMessage::EndSession && e.key() == Some(viewer));
-                while !self.server.kernel().session_ended(viewer) || !ended(self) {
+                let ended = |played: &Self| played.server().recorded_schedule()[played.seen..].iter().any(|e| e.message() == RecordedMessage::EndSession && e.key() == Some(viewer));
+                while !self.server().kernel().session_ended(viewer) || !ended(self) {
                     assert!(Instant::now() < deadline, "{viewer}'s session never ended");
                     std::thread::sleep(Duration::from_millis(2));
                 }
@@ -365,7 +382,7 @@ impl TwinHost for ServerPlayed {
             }
         }
         let now = self.now.load(Ordering::SeqCst);
-        let server = &self.server;
+        let server = self.port.server();
         let schedule = fresh_entries(server.recorded_schedule(), &mut self.seen);
         actual_of(step, refusal, reported_responses(&responses), || server.next_wake_in_ms(now).map(|ms| now + ms), schedule)
     }
@@ -379,7 +396,7 @@ fn play_server(twin: &Json) -> Vec<String> {
     schedule.pick_runnables();
     schedule.run_free();
     server.kernel().follow_schedule(schedule, "program");
-    let mut played = ServerPlayed { server, seen: 0, now, live: HashMap::new() };
+    let mut played = ServerPlayed { port: HostPort::new(server), seen: 0, now, live: HashMap::new() };
     compare("server", twin, &mut played)
 }
 
