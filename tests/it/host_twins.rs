@@ -1,5 +1,5 @@
 //! P-058 W19: the host twin scenarios (`fixtures/host-twins/*.twin.json`) played on the Rust host through its public
-//! entry (`Host`: register, `mount_init`, `dispatch_mount`, `dispatch`, `tick_pass_ran`, a viewer's live stream), on a
+//! entry (`Host`: register, `mount_init`, `dispatch_mount`, `dispatch`, the kernel's due ticks, a viewer's live stream), on a
 //! memory store with the scenario's clock, under a one-slot picking schedule that runs free, and on the embedded server
 //! (`EmbeddedServer`: start, next, wake, live streams) the wasm, node and os hosts carry. Each step's expect is compared
 //! exactly by one function for every host; a difference is a host defect (CLAUDE.md rule 8), never the scenario's.
@@ -99,6 +99,17 @@ fn actual_of(step: &Json, refusal: Option<Json>, reported: Reported, next_wake_a
     actual
 }
 
+/// What the ticks the kernel's clock has due at `at` moved, each fired as the program's message and waited for.
+fn ticked(host: &Host, at: u64) -> Vec<(String, ProcessEventResult)> {
+    let posted: Vec<_> = host
+        .kernel()
+        .due_ticks_at(at, || Calendar::at(at as i64))
+        .into_iter()
+        .filter_map(|due| host.kernel().post_fired_tick(&due.trait_name, &due.tick, None).1)
+        .collect();
+    posted.into_iter().flat_map(|reply| reply.wait().expect("the due tick runs")).collect()
+}
+
 /// One host playing a twin's steps: what each step did, spelled as the step's expect keys.
 trait TwinHost {
     fn step(&mut self, step: &Json) -> Map<String, Json>;
@@ -123,7 +134,7 @@ impl Played {
             "boot" => {
                 let booted = mount_init_ran(&self.host, ProtocolSide::Server);
                 let start = self.now.load(Ordering::SeqCst);
-                assert!(self.host.tick_pass_ran(start, Calendar::at(start as i64)).is_empty(), "the tick timer's first pass only captures the clock");
+                assert!(ticked(&self.host, start).is_empty(), "the tick timer's first pass only captures the clock");
                 booted
             }
             "mount" => {
@@ -141,7 +152,7 @@ impl Played {
             "wake" => {
                 let at = step["at"].as_u64().expect("a wake names its instant");
                 self.now.store(at, Ordering::SeqCst);
-                Ok(self.host.tick_pass_ran(at, Calendar::at(at as i64)).into_iter().flat_map(|(_, outcomes)| outcomes).collect())
+                Ok(ticked(&self.host, at))
             }
             "endSession" => {
                 let viewer = viewer.expect("an end names its viewer");

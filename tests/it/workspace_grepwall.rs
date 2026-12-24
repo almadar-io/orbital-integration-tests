@@ -1963,6 +1963,11 @@ fn deleted_mechanism(rel: &str, line: &str) -> Option<&'static str> {
         ("fn bind_held: a membership read that dropped a failure", names_identifier(line, "fn bind_held")),
         ("fn base_for: a path helper of the file gate", names_identifier(line, "fn base_for")),
         ("relay_tick: the tick relay", names_identifier(line, "relay_tick") || names_identifier(line, "relayTick")),
+        ("max_entities_per_collection: a limit nothing enforced", names_identifier(line, "max_entities_per_collection")),
+        ("enable_event_history: a switch nothing read", names_identifier(line, "enable_event_history")),
+        ("max_event_history: a limit nothing enforced", names_identifier(line, "max_event_history")),
+        ("shell tick_pass over an instant: a host's own tick pass", shell && line.contains("fn tick_pass(&self, now_ms")),
+        ("fn tick_pass_ran: a host's own tick pass", names_identifier(line, "fn tick_pass_ran")),
     ]
     .into_iter()
     .find_map(|(name, hit)| hit.then_some(name))
@@ -2009,6 +2014,11 @@ fn no_deleted_mechanism_returns() {
         ("a.rs", "    fn bind_held<'a>(&self) {", "fn bind_held: a membership read that dropped a failure"),
         ("a.rs", "    fn base_for(&self) {", "fn base_for: a path helper of the file gate"),
         ("a.rs", "    self.relay_tick(tick);", "relay_tick: the tick relay"),
+        ("a.rs", "    pub max_entities_per_collection: usize,", "max_entities_per_collection: a limit nothing enforced"),
+        ("a.rs", "    pub enable_event_history: bool,", "enable_event_history: a switch nothing read"),
+        ("a.rs", "    pub max_event_history: usize,", "max_event_history: a limit nothing enforced"),
+        (shell, "    pub fn tick_pass(&self, now_ms: u64, calendar: orbital_core::Calendar) {", "shell tick_pass over an instant: a host's own tick pass"),
+        (shell, "    pub fn tick_pass_ran(&self, now_ms: u64) {", "fn tick_pass_ran: a host's own tick pass"),
     ] {
         assert_eq!(deleted_mechanism(rel, line), Some(name), "{line}");
     }
@@ -2020,6 +2030,7 @@ fn no_deleted_mechanism_returns() {
         ("x/kernel/a.rs", "    turn.kernel().send(x);"),
         ("x/kernel/scheduler/serve.rs", "pub(crate) fn serve_queue_until("),
         ("x/kernel/a.rs", "    crate::resumable::GuestWorkOnce::own(start)"),
+        ("orbital-shell-rust/runtime/src/runtime.rs", "    fn tick_pass(&self) -> Result<DispatchOutcomes, String> {"),
     ] {
         assert_eq!(deleted_mechanism(rel, line), None, "{line}");
     }
