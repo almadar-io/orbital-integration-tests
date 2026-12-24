@@ -1971,6 +1971,7 @@ fn deleted_mechanism(rel: &str, line: &str) -> Option<&'static str> {
         ("max_event_history: a limit nothing enforced", names_identifier(line, "max_event_history")),
         ("shell tick_pass over an instant: a host's own tick pass", shell && line.contains("fn tick_pass(&self, now_ms")),
         ("fn tick_pass_ran: a host's own tick pass", names_identifier(line, "fn tick_pass_ran")),
+        ("boot set read beside program_wide", kernel && !rel.ends_with("/kernel/viewer_scope.rs") && line.contains("program().boot_traits")),
     ]
     .into_iter()
     .find_map(|(name, hit)| hit.then_some(name))
@@ -1980,6 +1981,8 @@ fn deleted_mechanism(rel: &str, line: &str) -> Option<&'static str> {
 fn no_deleted_mechanism_returns() {
     let shell = "orbital-shell-rust/runtime/src/runtime.rs";
     for (rel, line, name) in [
+        ("x/kernel/inbound.rs", "        session.filter(|_| !self.program().boot_traits.contains(&route.trait_name))", "boot set read beside program_wide"),
+        ("x/kernel/dispatch_run/drive.rs", "        let boot = self.kernel().program().boot_traits.clone();", "boot set read beside program_wide"),
         ("a.rs", "    fn call_unit(&self) {", "fn call_unit"),
         ("x/kernel/a.rs", "    if os == OsReads::AnswererReads {", "OsReads::AnswererReads"),
         ("a.rs", "    PendingCall::wait(pending)", "PendingCall::wait"),
