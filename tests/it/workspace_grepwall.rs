@@ -1954,6 +1954,14 @@ fn deleted_mechanism(rel: &str, line: &str) -> Option<&'static str> {
             "abandoned flight releases one entry",
             rel.ends_with("/kernel/here_runner.rs") && line.contains("take_asked(token, |_| true).is_some()"),
         ),
+        ("WakeOnEnd: woke every mailbox at a dispatch's end", names_identifier(line, "WakeOnEnd")),
+        ("wake_postponed: walked every live mailbox", names_identifier(line, "wake_postponed")),
+        ("held_seen: a mailbox field", names_identifier(line, "held_seen")),
+        ("still_who_ran: compared who ran with the tab's identity", names_identifier(line, "still_who_ran")),
+        ("LoadCheck::Off: skipped the load check", names_identifier(line, "LoadCheck::Off")),
+        ("fn bind_held: a membership read that dropped a failure", names_identifier(line, "fn bind_held")),
+        ("fn base_for: a path helper of the file gate", names_identifier(line, "fn base_for")),
+        ("relay_tick: the tick relay", names_identifier(line, "relay_tick") || names_identifier(line, "relayTick")),
     ]
     .into_iter()
     .find_map(|(name, hit)| hit.then_some(name))
@@ -1992,6 +2000,14 @@ fn no_deleted_mechanism_returns() {
         ("x/kernel/viewer_dispatch.rs", "struct HostWait;", "HostWait"),
         ("x/kernel/dispatch_run.rs", "    super::scheduler::serve::serve_queue_until(q, &r, idle);", "serve_queue_until outside the scheduler"),
         ("x/kernel/kernel_introspect.rs", "    crate::resumable::GuestWorkOnce::of(Box::new(run))", "GuestWorkOnce::of"),
+        ("a.rs", "    let _wake = WakeOnEnd(self);", "WakeOnEnd: woke every mailbox at a dispatch's end"),
+        ("a.rs", "    self.wake_postponed();", "wake_postponed: walked every live mailbox"),
+        ("a.rs", "    held_seen: u64,", "held_seen: a mailbox field"),
+        ("a.rs", "    if self.still_who_ran(who) {", "still_who_ran: compared who ran with the tab's identity"),
+        ("a.rs", "    load_check: LoadCheck::Off,", "LoadCheck::Off: skipped the load check"),
+        ("a.rs", "    fn bind_held<'a>(&self) {", "fn bind_held: a membership read that dropped a failure"),
+        ("a.rs", "    fn base_for(&self) {", "fn base_for: a path helper of the file gate"),
+        ("a.rs", "    self.relay_tick(tick);", "relay_tick: the tick relay"),
     ] {
         assert_eq!(deleted_mechanism(rel, line), Some(name), "{line}");
     }
