@@ -354,6 +354,10 @@ const EXEC_RULES_PROVEN_ELSEWHERE: &[(&str, &str)] = &[
         "std spec/codec/semver-request-id.replay.goldens.json",
     ),
     (
+        "EXEC-BOUND-10",
+        "std spec/kernel/kernel-dispatch.replay.goldens.json parity-a-served-guest-compares-which-process-stepped-a-boot-trait-and-a-route-trait, run by orbital-cli kernel_parity_gate",
+    ),
+    (
         "EXEC-SEED-6",
         "orbital-shell-typescript hosts/node/test/runtime-parity/kernel-engine.test.ts",
     ),
@@ -381,7 +385,6 @@ const EXEC_RULES_PENDING: &[&str] = &[
     "EXEC-METAL-3",
     "EXEC-METAL-4",
     "EXEC-METAL-6",
-    "EXEC-BOUND-10", // parity does not compare the stepping process yet (P-097 U3.2)
 ];
 
 /// Every `**EXEC-<FAMILY>-<N> - …**` rule heading in the execution-semantics spec.
