@@ -743,10 +743,7 @@ fn no_new_direct_serde_json_deserialize_calls() {
 }
 
 /// Spec "Pinned by" names with no test behind them. Shrinks only.
-const PINS_MISSING: &[&str] = &[
-    "a_mount_replays_the_client_only_seed_whose_held_emit_reached_a_server_trait",
-    "a_posted_dispatch_that_was_idle_is_answered_when_its_reply_lands_without_a_poll",
-];
+const PINS_MISSING: &[&str] = &[];
 
 fn all_workspace_rs() -> String {
     fn walk(dir: &Path, out: &mut String) {
