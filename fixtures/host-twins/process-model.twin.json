@@ -350,7 +350,7 @@
         },
         "schedule": [
           {
-            "process": "session:scratch-0",
+            "process": "program",
             "message": "dispatch",
             "trait": "Beat",
             "event": "PING"

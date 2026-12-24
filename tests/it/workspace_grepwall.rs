@@ -381,6 +381,7 @@ const EXEC_RULES_PENDING: &[&str] = &[
     "EXEC-METAL-3",
     "EXEC-METAL-4",
     "EXEC-METAL-6",
+    "EXEC-BOUND-10", // parity does not compare the stepping process yet (P-097 U3.2)
 ];
 
 /// Every `**EXEC-<FAMILY>-<N> - …**` rule heading in the execution-semantics spec.
