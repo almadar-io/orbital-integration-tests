@@ -375,7 +375,6 @@ const EXEC_RULES_PROVEN_ELSEWHERE: &[(&str, &str)] = &[
 /// fail until its entry is deleted.
 const EXEC_RULES_PENDING: &[&str] = &[
     // Not observable in the kernel; each needs a test where it lives.
-    "EXEC-ENDPOINT-6", // page `access`: shell-web PageAccessHost and the std verification atoms
     "EXEC-RENDER-5",   // toast slot UI: the web renderer
     "EXEC-LANG-1",     // brackets are data: the orbital-lolo parser
     "EXEC-HTTP-1",     // the http driver is archived; the std http atom's twin parity proves it
