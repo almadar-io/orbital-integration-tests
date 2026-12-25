@@ -374,6 +374,11 @@ const EXEC_RULES_PROVEN_ELSEWHERE: &[(&str, &str)] = &[
 /// EXEC rules orbital-core does not cite yet (P-014 Phase 3). Shrinks only: citing one makes this gate
 /// fail until its entry is deleted.
 const EXEC_RULES_PENDING: &[&str] = &[
+    // No test yet: no test asserts a failed hop's `handledBy` (present only when every failed result declares a route).
+    "EXEC-TRACE-5",
+    // No test yet: unproven that a hop carries no value, that an undeclared request string or malformed client
+    // reference is not written, and that a process mark is a keyed hash.
+    "EXEC-TRACE-8",
     // Not observable in the kernel; each needs a test where it lives.
     "EXEC-RENDER-5",   // toast slot UI: the web renderer
     "EXEC-LANG-1",     // brackets are data: the orbital-lolo parser
@@ -424,7 +429,8 @@ fn core_test_code() -> String {
             out.push_str(if in_tests {
                 &text[..]
             } else {
-                text.find("#[cfg(test)]").map_or("", |i| &text[i..])
+                // A test module is gated by `test` alone or by `test` with a target.
+                [text.find("#[cfg(test)]"), text.find("#[cfg(all(test")].into_iter().flatten().min().map_or("", |i| &text[i..])
             });
             out.push('\n');
         }
