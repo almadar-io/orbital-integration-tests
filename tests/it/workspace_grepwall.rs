@@ -1224,7 +1224,6 @@ const SWALLOWED_SERIALIZE: &[&str] = &[
     "orbital-core/crates/eval/src/proof/formula.rs: x1",
     "orbital-core/crates/eval/src/proof/obligations/helpers.rs: x1",
     "orbital-core/crates/eval/src/type_scope/declared_types.rs: x1",
-    "orbital-core/crates/eval/src/util/visit_key.rs: x1",
     "orbital-core/crates/runtime/src/effects/response.rs: x1",
     "orbital-core/crates/runtime/src/host/agent_ports.rs: x1",
     "orbital-core/crates/runtime/src/host/kv_host.rs: x1",
