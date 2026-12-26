@@ -11,12 +11,16 @@ use grep_helpers::{count, strip_test_blocks, ts_escape_hatch_uses};
 
 /// Walk every `crates/*/src/**.rs` in the WHOLE workspace (not just this crate),
 /// so cross-crate single-embed invariants can be asserted.
-fn all_workspace_src() -> String {
+/// Every `.rs` source of the workspace's crates, read once: installed packages and build output hold none of them.
+fn all_workspace_src() -> &'static str {
+    static SRC: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     fn walk(dir: &Path, out: &mut String) {
         for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
             let path = entry.path();
             if path.is_dir() {
-                walk(&path, out);
+                if !matches!(entry.file_name().to_str(), Some("node_modules" | "target" | "dist")) {
+                    walk(&path, out);
+                }
             } else if path.extension().and_then(|e| e.to_str()) == Some("rs")
                 && path.to_string_lossy().contains("/src/")
             {
@@ -24,14 +28,13 @@ fn all_workspace_src() -> String {
             }
         }
     }
-    // CARGO_MANIFEST_DIR = <ws>/crates/orbital-shell-typescript → parent = <ws>/crates
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("crates dir")
-        .to_path_buf();
-    let mut out = String::new();
-    walk(&crates, &mut out);
-    out
+    SRC.get_or_init(|| {
+        // CARGO_MANIFEST_DIR = <ws>/crates/orbital-integration-tests → parent = <ws>/crates
+        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("crates dir");
+        let mut out = String::new();
+        walk(crates, &mut out);
+        out
+    })
 }
 
 /// Pillar F1 — the pattern vocabulary is embedded NOWHERE. `component-mapping.json`,
@@ -137,9 +140,8 @@ fn workspace_src_no_str_utils_no_tests() -> String {
         for entry in entries {
             let path = entry.path();
             if path.is_dir() {
-                // Skip `tests/` directories entirely — those are integration test
-                // files, not production source.
-                if path.file_name().and_then(|n| n.to_str()) == Some("tests") {
+                // Integration tests, installed packages and build output are not production source.
+                if matches!(path.file_name().and_then(|n| n.to_str()), Some("tests" | "node_modules" | "target")) {
                     continue;
                 }
                 walk(&path, out);
@@ -413,7 +415,9 @@ fn core_test_code() -> String {
             .map(|e| e.path())
         {
             if path.is_dir() {
-                walk(&path, crates, out);
+                if !matches!(path.file_name().and_then(|n| n.to_str()), Some("node_modules" | "target")) {
+                    walk(&path, crates, out);
+                }
                 continue;
             }
             let name = path
@@ -716,7 +720,9 @@ fn no_new_direct_serde_json_deserialize_calls() {
         for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
             let path = entry.path();
             if path.is_dir() {
-                walk(&path, base, found);
+                if !matches!(path.file_name().and_then(|n| n.to_str()), Some("node_modules" | "target")) {
+                    walk(&path, base, found);
+                }
             } else if path.extension().and_then(|e| e.to_str()) == Some("rs")
                 && path.file_name().and_then(|n| n.to_str()) != Some("json_value.rs")
                 && !is_test_file(&path.to_string_lossy().replace('\\', "/"))
@@ -1051,7 +1057,7 @@ fn nothing_waits_in_place_outside_the_scheduler() {
             let rel = path.strip_prefix(crates).unwrap().to_string_lossy().replace('\\', "/");
             if path.is_dir() {
                 let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-                if name != "tests" && !rel.contains("/kernel/scheduler") {
+                if !matches!(name, "tests" | "node_modules" | "target") && !rel.contains("/kernel/scheduler") {
                     walk(&path, crates, out);
                 }
             } else if path.extension().and_then(|e| e.to_str()) == Some("rs")
