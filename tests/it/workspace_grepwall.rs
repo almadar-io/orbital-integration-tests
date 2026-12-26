@@ -303,6 +303,7 @@ const EXEC_DESIGN_RULES: &[(&str, &str)] = &[
 
 /// EXEC rules proven outside orbital-core: the test that proves each.
 const EXEC_RULES_PROVEN_ELSEWHERE: &[(&str, &str)] = &[
+    ("EXEC-RENDER-11", "orbital-canvas src/host/tests.rs (a_rendered_host_asks_for_one_more_tick and its neighbours)"),
     (
         "EXEC-FETCH-5",
         "std cli/atoms/std-orb-lint-entity-access.lolo (spec/cli/lint-entity-access.replay.goldens.json); the kernel reads no access waiver",
