@@ -104,6 +104,47 @@
             "route": "/"
           }
         ]
+      },
+      "expectClient": {
+        "why": "EXEC-CONC-8: a client numbers its requests, and each is opened by a message of its session, in the order made",
+        "outcomes": [
+          {
+            "trait": "Count",
+            "event": "INIT",
+            "from": "idle",
+            "to": "idle",
+            "fired": true,
+            "owner": "session",
+            "crossing": false
+          }
+        ],
+        "emitted": [],
+        "rendered": [
+          {
+            "slot": "main",
+            "trait": "Count",
+            "content": {
+              "type": "stat-display",
+              "label": "Count",
+              "value": 0
+            }
+          }
+        ],
+        "states": {
+          "Count": "idle"
+        },
+        "schedule": [
+          {
+            "process": "session:v1",
+            "message": "host-run"
+          },
+          {
+            "process": "session:v1",
+            "message": "dispatch",
+            "key": "mount",
+            "route": "/"
+          }
+        ]
       }
     },
     {
@@ -143,6 +184,47 @@
           "Count": "idle"
         },
         "schedule": [
+          {
+            "process": "session:v2",
+            "message": "dispatch",
+            "key": "mount",
+            "route": "/"
+          }
+        ]
+      },
+      "expectClient": {
+        "why": "EXEC-CONC-8: a client numbers its requests, and each is opened by a message of its session, in the order made",
+        "outcomes": [
+          {
+            "trait": "Count",
+            "event": "INIT",
+            "from": "idle",
+            "to": "idle",
+            "fired": true,
+            "owner": "session",
+            "crossing": false
+          }
+        ],
+        "emitted": [],
+        "rendered": [
+          {
+            "slot": "main",
+            "trait": "Count",
+            "content": {
+              "type": "stat-display",
+              "label": "Count",
+              "value": 0
+            }
+          }
+        ],
+        "states": {
+          "Count": "idle"
+        },
+        "schedule": [
+          {
+            "process": "session:v2",
+            "message": "host-run"
+          },
           {
             "process": "session:v2",
             "message": "dispatch",
@@ -204,6 +286,54 @@
             "event": "BUMP"
           }
         ]
+      },
+      "expectClient": {
+        "why": "EXEC-CONC-8: a client numbers its requests, and each is opened by a message of its session, in the order made",
+        "outcomes": [
+          {
+            "trait": "Count",
+            "event": "BUMP",
+            "from": "idle",
+            "to": "idle",
+            "fired": true,
+            "owner": "session",
+            "crossing": false
+          }
+        ],
+        "emitted": [
+          {
+            "event": "BUMPED",
+            "payload": {
+              "n": 1
+            }
+          }
+        ],
+        "rendered": [
+          {
+            "slot": "main",
+            "trait": "Count",
+            "content": {
+              "type": "stat-display",
+              "label": "Count",
+              "value": 1
+            }
+          }
+        ],
+        "states": {
+          "Count": "idle"
+        },
+        "schedule": [
+          {
+            "process": "session:v1",
+            "message": "host-run"
+          },
+          {
+            "process": "session:v1",
+            "message": "dispatch",
+            "trait": "Count",
+            "event": "BUMP"
+          }
+        ]
       }
     },
     {
@@ -258,6 +388,54 @@
             "event": "BUMP"
           }
         ]
+      },
+      "expectClient": {
+        "why": "EXEC-CONC-8: a client numbers its requests, and each is opened by a message of its session, in the order made",
+        "outcomes": [
+          {
+            "trait": "Count",
+            "event": "BUMP",
+            "from": "idle",
+            "to": "idle",
+            "fired": true,
+            "owner": "session",
+            "crossing": false
+          }
+        ],
+        "emitted": [
+          {
+            "event": "BUMPED",
+            "payload": {
+              "n": 2
+            }
+          }
+        ],
+        "rendered": [
+          {
+            "slot": "main",
+            "trait": "Count",
+            "content": {
+              "type": "stat-display",
+              "label": "Count",
+              "value": 2
+            }
+          }
+        ],
+        "states": {
+          "Count": "idle"
+        },
+        "schedule": [
+          {
+            "process": "session:v1",
+            "message": "host-run"
+          },
+          {
+            "process": "session:v1",
+            "message": "dispatch",
+            "trait": "Count",
+            "event": "BUMP"
+          }
+        ]
       }
     },
     {
@@ -305,6 +483,54 @@
           "Count": "idle"
         },
         "schedule": [
+          {
+            "process": "session:v2",
+            "message": "dispatch",
+            "trait": "Count",
+            "event": "BUMP"
+          }
+        ]
+      },
+      "expectClient": {
+        "why": "EXEC-CONC-8: a client numbers its requests, and each is opened by a message of its session, in the order made",
+        "outcomes": [
+          {
+            "trait": "Count",
+            "event": "BUMP",
+            "from": "idle",
+            "to": "idle",
+            "fired": true,
+            "owner": "session",
+            "crossing": false
+          }
+        ],
+        "emitted": [
+          {
+            "event": "BUMPED",
+            "payload": {
+              "n": 1
+            }
+          }
+        ],
+        "rendered": [
+          {
+            "slot": "main",
+            "trait": "Count",
+            "content": {
+              "type": "stat-display",
+              "label": "Count",
+              "value": 1
+            }
+          }
+        ],
+        "states": {
+          "Count": "idle"
+        },
+        "schedule": [
+          {
+            "process": "session:v2",
+            "message": "host-run"
+          },
           {
             "process": "session:v2",
             "message": "dispatch",
@@ -433,7 +659,7 @@
         "schedule": []
       },
       "expectClient": {
-        "why": "EXEC-DIST-19: a refused client mounts again and retries once, so a host that plays through the client port answers the BUMP after the refusal",
+        "why": "EXEC-DIST-19: a refused client mounts again and retries once, so a host that plays through the client port answers the BUMP after the refusal; EXEC-CONC-8: the refused request, the mount and the retry are each opened by a message of the session",
         "outcomes": [
           {
             "trait": "Count",
@@ -472,6 +698,18 @@
           "Count": "idle"
         },
         "schedule": [
+          {
+            "process": "session:v1",
+            "message": "host-run"
+          },
+          {
+            "process": "session:v1",
+            "message": "host-run"
+          },
+          {
+            "process": "session:v1",
+            "message": "host-run"
+          },
           {
             "process": "session:v1",
             "message": "dispatch",
@@ -526,6 +764,54 @@
           "Count": "idle"
         },
         "schedule": [
+          {
+            "process": "session:v2",
+            "message": "dispatch",
+            "trait": "Count",
+            "event": "BUMP"
+          }
+        ]
+      },
+      "expectClient": {
+        "why": "EXEC-CONC-8: a client numbers its requests, and each is opened by a message of its session, in the order made",
+        "outcomes": [
+          {
+            "trait": "Count",
+            "event": "BUMP",
+            "from": "idle",
+            "to": "idle",
+            "fired": true,
+            "owner": "session",
+            "crossing": false
+          }
+        ],
+        "emitted": [
+          {
+            "event": "BUMPED",
+            "payload": {
+              "n": 2
+            }
+          }
+        ],
+        "rendered": [
+          {
+            "slot": "main",
+            "trait": "Count",
+            "content": {
+              "type": "stat-display",
+              "label": "Count",
+              "value": 2
+            }
+          }
+        ],
+        "states": {
+          "Count": "idle"
+        },
+        "schedule": [
+          {
+            "process": "session:v2",
+            "message": "host-run"
+          },
           {
             "process": "session:v2",
             "message": "dispatch",
