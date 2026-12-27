@@ -2025,6 +2025,8 @@ fn deleted_mechanism(rel: &str, line: &str) -> Option<&'static str> {
         ("DispatchVisits: a digest of every step that nothing read", names_identifier(line, "DispatchVisits") || names_identifier(line, "visit_digest")),
         ("fn deliver_to_listeners: the client leg delivered beside the mailbox", names_identifier(line, "deliver_to_listeners")),
         ("seed writer: a step admitted past policy for writing seeds", names_identifier(line, "step_is_seed_writer") || names_identifier(line, "set_seed_writer")),
+        ("StoreCalls: one shared table of every driver's open asks", ["StoreCalls", "send_in_turn", "declare_serial", "declare_max_open"].iter().any(|name| names_identifier(line, name))),
+        ("end_store_call: an asker closed the process of its store ask", ["end_store_call", "end_asking_frame", "fail_driver_pass"].iter().any(|name| names_identifier(line, name))),
     ]
     .into_iter()
     .find_map(|(name, hit)| hit.then_some(name))
@@ -2089,6 +2091,13 @@ fn no_deleted_mechanism_returns() {
         ("a.rs", "    visits: DispatchVisits,", "DispatchVisits: a digest of every step that nothing read"),
         ("a.rs", "    self.deliver_to_listeners(emitted, true)", "fn deliver_to_listeners: the client leg delivered beside the mailbox"),
         ("a.rs", "    fn step_is_seed_writer(&self) {", "seed writer: a step admitted past policy for writing seeds"),
+        ("a.rs", "    store_calls: StoreCalls,", "StoreCalls: one shared table of every driver's open asks"),
+        ("a.rs", "    pub(crate) fn send_in_turn(&self, key: &str) {", "StoreCalls: one shared table of every driver's open asks"),
+        ("a.rs", "    self.store_calls.declare_serial(entity_type, serial);", "StoreCalls: one shared table of every driver's open asks"),
+        ("a.rs", "    self.store_calls.declare_max_open(driver, max_open);", "StoreCalls: one shared table of every driver's open asks"),
+        ("a.rs", "    self.end_store_call(&ask.key);", "end_store_call: an asker closed the process of its store ask"),
+        ("a.rs", "    fn end_asking_frame(&self, parked: &DispatchContinuation) {", "end_store_call: an asker closed the process of its store ask"),
+        ("a.rs", "    self.fail_driver_pass(&call, down);", "end_store_call: an asker closed the process of its store ask"),
     ] {
         assert_eq!(deleted_mechanism(rel, line), Some(name), "{line}");
     }
