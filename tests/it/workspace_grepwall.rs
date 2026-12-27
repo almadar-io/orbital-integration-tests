@@ -1920,6 +1920,36 @@ fn no_host_made_lineage_condition_returns() {
     assert!(found.is_empty(), "name the condition in the kernel (`Until`): {found:?}");
 }
 
+/// Names the TypeScript shell dropped because it walked the program or decided for the kernel.
+const DELETED_SHELL_WEB: &[&str] = &[
+    "getAllPages", "isInlineOrbital", "isInlinePage", "buildOrbitalsByTrait", "loadLazyPage", "pagePathToOrbital",
+    "collectTraitRefsFromEffects", "collectTraitRefsFromValue", "localFallbackTimeoutMs", "useQuerySingleton",
+    "parseQueryBinding", "substituteLambdaBindings", "evaluateStandaloneCalls", "credentialModeFromEnv",
+    "_targetTrait", "_activeTraits", "lazyPath", "useTraitListens", "SEGMENT_ENCODERS", "requestedScope",
+];
+
+fn deleted_shell_web_mechanism(line: &str) -> Option<&'static str> {
+    DELETED_SHELL_WEB.iter().copied().find(|name| names_identifier(line, name))
+}
+
+fn typescript_shell_hits(dir: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        let file = entry.file_name();
+        let file = file.to_string_lossy();
+        if path.is_dir() {
+            if !matches!(file.as_ref(), "node_modules" | "dist" | "target" | "test" | "tests" | "__tests__") {
+                found.extend(typescript_shell_hits(&path));
+            }
+        } else if (file.ends_with(".ts") || file.ends_with(".tsx")) && !file.contains(".test.") {
+            let text = fs::read_to_string(&path).unwrap_or_default();
+            found.extend(code_lines(&text).filter_map(deleted_shell_web_mechanism).map(|name| format!("{}: {name}", path.display())));
+        }
+    }
+    found
+}
+
 /// A mechanism deleted for the three pillars that `line` brings back.
 fn deleted_mechanism(rel: &str, line: &str) -> Option<&'static str> {
     let shell = rel.starts_with(SHELL_RUNTIME_SRC);
@@ -1981,6 +2011,20 @@ fn deleted_mechanism(rel: &str, line: &str) -> Option<&'static str> {
         ("shell tick_pass over an instant: a host's own tick pass", shell && line.contains("fn tick_pass(&self, now_ms")),
         ("fn tick_pass_ran: a host's own tick pass", names_identifier(line, "fn tick_pass_ran")),
         ("boot set read beside program_wide", kernel && !rel.ends_with("/kernel/viewer_scope.rs") && line.contains("program().boot_traits")),
+        ("pool-wide asking turns: a park is its own process's record", line.contains("Vec<Asker>")),
+        ("ParkedTurns: the pool-wide table of parked turns", names_identifier(line, "ParkedTurns")),
+        ("RowAskers: a shared table of who asked for a row", names_identifier(line, "RowAskers") || names_identifier(line, "row_askers")),
+        ("fn tick_schedulers: a tick's process worked out at run time", names_identifier(line, "tick_schedulers")),
+        ("GUEST_VIEWER: a viewer the kernel invented for a guest", names_identifier(line, "GUEST_VIEWER")),
+        ("request_locales: a shared table of each session's locale", names_identifier(line, "request_locales")),
+        ("fn each_identity_mut: one write swept every session's record", names_identifier(line, "each_identity_mut")),
+        (
+            "session ends judged from a pass over every mailbox",
+            ["sessions_with_mail", "sessions_with_owner_mail", "sessions_with_parked_turns", "quiet_now"].iter().any(|n| names_identifier(line, n)),
+        ),
+        ("DispatchVisits: a digest of every step that nothing read", names_identifier(line, "DispatchVisits") || names_identifier(line, "visit_digest")),
+        ("fn deliver_to_listeners: the client leg delivered beside the mailbox", names_identifier(line, "deliver_to_listeners")),
+        ("seed writer: a step admitted past policy for writing seeds", names_identifier(line, "step_is_seed_writer") || names_identifier(line, "set_seed_writer")),
     ]
     .into_iter()
     .find_map(|(name, hit)| hit.then_some(name))
@@ -2034,6 +2078,17 @@ fn no_deleted_mechanism_returns() {
         ("a.rs", "    pub max_event_history: usize,", "max_event_history: a limit nothing enforced"),
         (shell, "    pub fn tick_pass(&self, now_ms: u64, calendar: orbital_core::Calendar) {", "shell tick_pass over an instant: a host's own tick pass"),
         (shell, "    pub fn tick_pass_ran(&self, now_ms: u64) {", "fn tick_pass_ran: a host's own tick pass"),
+        ("a.rs", "    askers: Mutex<Vec<Asker>>,", "pool-wide asking turns: a park is its own process's record"),
+        ("a.rs", "    parked: ParkedTurns,", "ParkedTurns: the pool-wide table of parked turns"),
+        ("a.rs", "    row_askers: Arc<RwLock<RowAskers>>,", "RowAskers: a shared table of who asked for a row"),
+        ("a.rs", "    self.kernel().tick_schedulers(trait_name)", "fn tick_schedulers: a tick's process worked out at run time"),
+        ("a.rs", "const GUEST_VIEWER: &str = \"guest-viewer\";", "GUEST_VIEWER: a viewer the kernel invented for a guest"),
+        ("a.rs", "    request_locales: Mutex<HashMap<String, Arc<str>>>,", "request_locales: a shared table of each session's locale"),
+        ("a.rs", "    pub(super) fn each_identity_mut(&self) {", "fn each_identity_mut: one write swept every session's record"),
+        ("a.rs", "    fn sessions_with_mail(&self) {", "session ends judged from a pass over every mailbox"),
+        ("a.rs", "    visits: DispatchVisits,", "DispatchVisits: a digest of every step that nothing read"),
+        ("a.rs", "    self.deliver_to_listeners(emitted, true)", "fn deliver_to_listeners: the client leg delivered beside the mailbox"),
+        ("a.rs", "    fn step_is_seed_writer(&self) {", "seed writer: a step admitted past policy for writing seeds"),
     ] {
         assert_eq!(deleted_mechanism(rel, line), Some(name), "{line}");
     }
@@ -2067,6 +2122,34 @@ fn no_deleted_mechanism_returns() {
     for (rel, text) in sources_under(&[SHELL_RUNTIME_SRC]) {
         assert!(!item_has(&text, "fn hold_for_lolo", "lolo_ticks.is_some()"), "{rel}: hold_for_lolo routes due ticks by `lolo_ticks`");
     }
+    // the TypeScript shell: walkers, evaluators and decisions that are the kernel's
+    for (line, name) in [
+        ("const pages = getAllPages(schema);", "getAllPages"),
+        ("if (isInlineOrbital(o)) {", "isInlineOrbital"),
+        ("if (isInlinePage(p)) {", "isInlinePage"),
+        ("const by = buildOrbitalsByTrait(schema);", "buildOrbitalsByTrait"),
+        ("await loadLazyPage(path);", "loadLazyPage"),
+        ("const o = pagePathToOrbital.get(path);", "pagePathToOrbital"),
+        ("collectTraitRefsFromEffects(effects, refs);", "collectTraitRefsFromEffects"),
+        ("collectTraitRefsFromValue(value, refs);", "collectTraitRefsFromValue"),
+        ("localFallbackTimeoutMs?: number;", "localFallbackTimeoutMs"),
+        ("const rows = useQuerySingleton(entity);", "useQuerySingleton"),
+        ("const q = parseQueryBinding(text);", "parseQueryBinding"),
+        ("const body = substituteLambdaBindings(expr, scope);", "substituteLambdaBindings"),
+        ("const v = evaluateStandaloneCalls(expr);", "evaluateStandaloneCalls"),
+        ("const mode = credentialModeFromEnv();", "credentialModeFromEnv"),
+        ("payload._targetTrait = name;", "_targetTrait"),
+        ("payload._activeTraits = active;", "_activeTraits"),
+        ("const file = lazyPath(orbital);", "lazyPath"),
+        ("useTraitListens(bindings);", "useTraitListens"),
+        ("const e = SEGMENT_ENCODERS[kind];", "SEGMENT_ENCODERS"),
+        ("const s = requestedScope(req);", "requestedScope"),
+    ] {
+        assert_eq!(deleted_shell_web_mechanism(line), Some(name), "{line}");
+    }
+    assert_eq!(deleted_shell_web_mechanism("const all = getAllPagesCount;"), None);
+    let found = typescript_shell_hits(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../orbital-shell-typescript"));
+    assert!(found.is_empty(), "a deleted shell mechanism is back: {found:?}");
 }
 
 /// Whether the item opened by a line holding `opener`, up to the closing brace at that line's indent, has a line `banned` matches.
