@@ -32,7 +32,7 @@ fn bound_to(atom: &str, driver_orbital: &str) -> OrbitalSchema {
 
 fn kernel_over(atom: &str, driver_orbital: &str) -> Arc<RuntimeKernel> {
     let store: Arc<dyn EntitySource> = Arc::new(InMemoryEntityCache::new());
-    let kernel = RuntimeKernel::new(RuntimeEnvironment::Server, store, KernelConfig::default());
+    let kernel = RuntimeKernel::new(RuntimeEnvironment::Server, store, KernelConfig::new(orbital_core::runtime::config::HostScheduler::CallingThread));
     kernel.register_schema(bound_to(atom, driver_orbital)).unwrap_or_else(|e| panic!("register {atom}: {e:?}"));
     kernel
 }

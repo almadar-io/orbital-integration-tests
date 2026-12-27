@@ -305,7 +305,7 @@ fn browser_after(program: orbital_core::OrbitalSchema, base: &str, bearer: Optio
     use orbital_core::client::client_kernel::{ClientIn, PortDriver};
     let bridge = orbital_core::client::http::SyncServerBridge::new(base);
     bridge.set_bearer(bearer.map(str::to_string));
-    let client = PortDriver::new(program, format!("browser-{shown}-{}", bearer.is_some()), Some(Arc::new(OwnHost(bridge))), None).unwrap_or_else(|e| panic!("load: {e}"));
+    let client = PortDriver::new(program, format!("browser-{shown}-{}", bearer.is_some()), Some(Arc::new(OwnHost(bridge))), None, orbital_core::runtime::config::HostScheduler::CallingThread).unwrap_or_else(|e| panic!("load: {e}"));
     let mut said = Vec::new();
     if let Some(path) = open {
         client.post(ClientIn::Navigate { path: path.into(), params: None, crumb: None, replace: None });
@@ -372,7 +372,7 @@ fn a_signed_in_page_is_told_again_each_time_the_browsers_kernel_starts() {
             let bridge = orbital_core::client::http::SyncServerBridge::new(format!("http://127.0.0.1:{}", served.port));
             bridge.set_bearer(held.then(token));
             let program = orbital_core::json_value::program_from_json(text.as_bytes()).unwrap_or_else(|e| panic!("parse: {e}"));
-            let client = PortDriver::new(program, format!("restart-{held}-{}", path.len()), Some(Arc::new(OwnHost(bridge))), None).unwrap_or_else(|e| panic!("load: {e}"));
+            let client = PortDriver::new(program, format!("restart-{held}-{}", path.len()), Some(Arc::new(OwnHost(bridge))), None, orbital_core::runtime::config::HostScheduler::CallingThread).unwrap_or_else(|e| panic!("load: {e}"));
             let mut said = Vec::new();
             let mut post = |input| {
                 client.post(input);

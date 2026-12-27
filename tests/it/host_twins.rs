@@ -402,7 +402,7 @@ impl TwinHost for ServerPlayed {
 /// `twin`'s steps played on the embedded server.
 fn play_server(twin: &Json) -> Vec<String> {
     let (now, clock) = scenario_clock(twin);
-    let server = EmbeddedServer::with_clock(program_of(twin), clock).expect("the twin program registers");
+    let server = EmbeddedServer::with_clock(program_of(twin), clock, orbital_core::runtime::config::HostScheduler::CallingThread).expect("the twin program registers");
     let schedule = Schedule::new();
     schedule.pick_runnables();
     schedule.run_free();

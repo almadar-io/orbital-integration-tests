@@ -157,7 +157,7 @@ mod http1_listen_parity {
         fn boot_on(path: std::path::PathBuf, port: u16, knobs: &[(&str, Json)]) -> Server {
             let grants: Arc<OsGrants> = Arc::new(orbital_core::json_value::from_json_value(&json!({ "net": [{ "target": format!("127.0.0.1:{port}"), "kinds": ["listen"] }], "env": ["PORT"] })).expect("grants"));
             let store: Arc<dyn EntitySource> = Arc::new(InMemoryEntityCache::new());
-            let mut config = KernelConfig::default();
+            let mut config = KernelConfig::new(orbital_core::runtime::config::HostScheduler::CallingThread);
             config.substrate_handler = Some(Arc::new(NoDirectSubstrate));
             let kernel = RuntimeKernel::new(RuntimeEnvironment::Server, store.clone(), config);
             kernel.register_schema(schema(&path, port, knobs)).expect("register");
@@ -679,7 +679,7 @@ mod machine_parity {
     /// `std-machine` on the kernel: MACHINE_READ { program } → the MACHINE_ANSWERED rows.
     fn atom_rows(program: &OrbitalSchema) -> Json {
         let store: Arc<dyn EntitySource> = Arc::new(InMemoryEntityCache::new());
-        let kernel = RuntimeKernel::new(RuntimeEnvironment::Server, store.clone(), KernelConfig::default());
+        let kernel = RuntimeKernel::new(RuntimeEnvironment::Server, store.clone(), KernelConfig::new(orbital_core::runtime::config::HostScheduler::CallingThread));
         kernel.register_schema(resolved_lolo("almadar-std/behaviors/lolo/dev/atoms/std-machine.lolo")).expect("register");
         let payload: Value = orbital_core::json_value::from_json_value(&json!({ "program": serde_json::to_value(program).expect("program json") })).expect("payload");
         let _sink = hosted(&kernel, store);
@@ -1483,7 +1483,7 @@ mod typed_boundary_differential {
 
     fn boot(schema: &OrbitalSchema) -> (Arc<RuntimeKernel>, Arc<dyn EntitySource>) {
         let store: Arc<dyn EntitySource> = Arc::new(InMemoryEntityCache::new());
-        let kernel = RuntimeKernel::new(RuntimeEnvironment::Server, store.clone(), KernelConfig::default());
+        let kernel = RuntimeKernel::new(RuntimeEnvironment::Server, store.clone(), KernelConfig::new(orbital_core::runtime::config::HostScheduler::CallingThread));
         kernel.register_schema(schema.clone()).unwrap_or_else(|e| panic!("register: {e:?}"));
         (kernel, store)
     }

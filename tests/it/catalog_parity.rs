@@ -661,7 +661,7 @@ fn launchpad_catalog_listing_settles() {
 #[ignore = "tool: prints whether the launchpad playground open posts a server leg"]
 fn launchpad_playground_open_posts_a_server_leg() {
     let program = resolve(&workspace_root().join(LAUNCHPAD)).unwrap();
-    let browser = orbital_core::embed::EmbeddedKernel::new(program, "c1").unwrap();
+    let browser = orbital_core::embed::EmbeddedKernel::new(program, "c1", orbital_core::runtime::config::HostScheduler::CallingThread).unwrap();
     let circuit = browser.page_circuit(None, Some("/")).unwrap();
     let mut traits: Vec<String> = circuit.mounts.iter().map(|s| s.r#trait.clone()).collect();
     traits.extend(circuit.embedded.iter().filter(|t| !traits.contains(t)).cloned().collect::<Vec<_>>());
@@ -686,7 +686,7 @@ fn launchpad_playground_open_posts_a_server_leg() {
 #[test]
 fn the_launchpad_behavior_deep_link_posts_the_catalog_listing_after_the_mount() {
     let program = resolve(&workspace_root().join(LAUNCHPAD)).unwrap();
-    let browser = orbital_core::embed::EmbeddedKernel::new(program, "c1").unwrap();
+    let browser = orbital_core::embed::EmbeddedKernel::new(program, "c1", orbital_core::runtime::config::HostScheduler::CallingThread).unwrap();
     let route = "/almadar-std/std-browse";
     let circuit = browser.page_circuit(None, Some(route)).unwrap();
     let mut traits: Vec<String> = circuit.mounts.iter().map(|s| s.r#trait.clone()).collect();
@@ -702,7 +702,7 @@ fn the_launchpad_behavior_deep_link_posts_the_catalog_listing_after_the_mount() 
 #[test]
 fn control_the_launchpad_home_mount_posts_no_catalog_listing() {
     let program = resolve(&workspace_root().join(LAUNCHPAD)).unwrap();
-    let browser = orbital_core::embed::EmbeddedKernel::new(program, "c1").unwrap();
+    let browser = orbital_core::embed::EmbeddedKernel::new(program, "c1", orbital_core::runtime::config::HostScheduler::CallingThread).unwrap();
     let circuit = browser.page_circuit(None, Some("/")).unwrap();
     let mut traits: Vec<String> = circuit.mounts.iter().map(|s| s.r#trait.clone()).collect();
     traits.extend(circuit.embedded.iter().filter(|t| !traits.contains(t)).cloned().collect::<Vec<_>>());
@@ -718,7 +718,7 @@ fn control_the_launchpad_home_mount_posts_no_catalog_listing() {
 #[ignore = "tool: prints what each seed of a launchpad behavior deep-link mount emitted and moved"]
 fn launchpad_behavior_deep_link_mount() {
     let program = resolve(&workspace_root().join(LAUNCHPAD)).unwrap();
-    let browser = orbital_core::embed::EmbeddedKernel::new(program, "c1").unwrap();
+    let browser = orbital_core::embed::EmbeddedKernel::new(program, "c1", orbital_core::runtime::config::HostScheduler::CallingThread).unwrap();
     let route = "/almadar-std/std-browse";
     let circuit = browser.page_circuit(None, Some(route)).unwrap();
     eprintln!("page: {:?}", circuit.page);

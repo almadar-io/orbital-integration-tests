@@ -38,7 +38,7 @@ fn project_friday_boot_program_stays_inside_its_size_and_load_budget() {
     );
     let started = Instant::now();
     let schema = orbital_core::json_value::program_from_json(text.as_bytes()).unwrap_or_else(|e| panic!("parse: {e}"));
-    PortDriver::new(schema, "test-client", None, None).unwrap_or_else(|e| panic!("load: {e}"));
+    PortDriver::new(schema, "test-client", None, None, orbital_core::runtime::config::HostScheduler::CallingThread).unwrap_or_else(|e| panic!("load: {e}"));
     let loaded = started.elapsed();
     eprintln!("project-friday boot load: {loaded:?}");
     assert!(

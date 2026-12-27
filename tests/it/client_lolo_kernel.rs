@@ -58,7 +58,7 @@ fn client_program(kernel: bool) -> OrbitalSchema {
 }
 
 fn load(program: OrbitalSchema) -> PortDriver {
-    PortDriver::new(program, "test-client", None, None).unwrap_or_else(|e| panic!("load: {e}"))
+    PortDriver::new(program, "test-client", None, None, orbital_core::runtime::config::HostScheduler::CallingThread).unwrap_or_else(|e| panic!("load: {e}"))
 }
 
 fn bumped_twice(kernel: bool) -> (String, Json, PortDriver) {
