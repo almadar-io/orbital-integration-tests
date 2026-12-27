@@ -157,7 +157,7 @@ mod http1_listen_parity {
         fn boot_on(path: std::path::PathBuf, port: u16, knobs: &[(&str, Json)]) -> Server {
             let grants: Arc<OsGrants> = Arc::new(orbital_core::json_value::from_json_value(&json!({ "net": [{ "target": format!("127.0.0.1:{port}"), "kinds": ["listen"] }], "env": ["PORT"] })).expect("grants"));
             let store: Arc<dyn EntitySource> = Arc::new(InMemoryEntityCache::new());
-            let mut config = KernelConfig::new(orbital_core::runtime::config::HostScheduler::CallingThread);
+            let mut config = KernelConfig::new(orbital_core::runtime::config::HostScheduler::Threads);
             config.substrate_handler = Some(Arc::new(NoDirectSubstrate));
             let kernel = RuntimeKernel::new(RuntimeEnvironment::Server, store.clone(), config);
             kernel.register_schema(schema(&path, port, knobs)).expect("register");
@@ -647,7 +647,7 @@ fn hosted(kernel: &std::sync::Arc<orbital_core::runtime::RuntimeKernel>, store: 
     use orbital_core::runtime::resumable::{BlockingHost, DispatchError, DispatchOutcomes, IoRequest};
     let answerer = crate::router_delivery::answers(move |_: &_, request: &IoRequest| BlockingHost { source: store.as_ref(), service: None, substrate: None }.answer(request));
     let done = std::sync::Arc::new(|_: &_, _: &str, _: &orbital_core::Value, _: Option<&str>, _: Result<DispatchOutcomes, DispatchError>| {});
-    let sink = std::sync::Arc::new(KernelCompletionSink::new(kernel.clone(), answerer, done).on_calling_thread());
+    let sink = std::sync::Arc::new(KernelCompletionSink::new(kernel.clone(), answerer, done));
     orbital_core::runtime::os_host::completion::OsCompletionSink::attached(std::sync::Arc::clone(&sink));
     sink
 }

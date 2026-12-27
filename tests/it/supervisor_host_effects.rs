@@ -125,7 +125,7 @@ mod supervisor_host_effects {
             let grants = Arc::new(schema.program_os_grants());
             assert!(!grants.stdio.is_empty(), "the atom's stdio grant must reach the program grants");
             let store: Arc<dyn EntitySource> = Arc::new(InMemoryEntityCache::new());
-            let kernel = RuntimeKernel::new(RuntimeEnvironment::Server, store.clone(), KernelConfig::new(orbital_core::runtime::config::HostScheduler::CallingThread));
+            let kernel = RuntimeKernel::new(RuntimeEnvironment::Server, store.clone(), KernelConfig::new(orbital_core::runtime::config::HostScheduler::Threads));
             kernel.register_schema(schema).expect("register");
             let handles = Arc::new(OsHandles::default());
             let answer: Arc<dyn CompletionAnswerer> = {
