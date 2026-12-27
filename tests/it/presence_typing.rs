@@ -60,7 +60,8 @@ fn control_an_optional_payload_field_set_under_its_presence_guard_is_admitted() 
 /// package's own source and run by the kernel's row-read gate over seeded rows for a chosen viewer.
 mod channel_member_read_policy {
     use orbital_core::json_value::from_json_value;
-    use orbital_core::runtime::entity_access::apply_read_access;
+    use orbital_core::runtime::entity_access::{Policy, apply_read_access, bind_held_read};
+    use orbital_core::runtime::{EntitySource, InMemoryEntityCache};
     use orbital_core::{BindingContextBuilder, EntityRef, Value};
     use serde_json::json;
     use std::path::Path;
@@ -103,8 +104,16 @@ mod channel_member_read_policy {
 
     fn ids_read_by(user: serde_json::Value) -> Vec<String> {
         let ctx = BindingContextBuilder::new().user(v(user)).build();
+        let policy = declared_read_policy();
+        let store = InMemoryEntityCache::new();
+        for row in rows() {
+            store.create("ChannelMember", &row).expect("the member row is stored");
+        }
+        let identity_fields = [("ChannelMember".to_string(), "member".to_string())].into_iter().collect();
+        let (ctx, fault) = bind_held_read(&[&policy], &identity_fields, &store, &ctx);
+        assert!(fault.is_none(), "the viewer's memberships are read");
         let mut rows = rows();
-        apply_read_access(&mut rows, Some(&orbital_core::runtime::entity_access::Policy::new(declared_read_policy())), None, &ctx, "ChannelMember");
+        apply_read_access(&mut rows, Some(&Policy::new(policy)), None, &ctx, "ChannelMember").expect("the rule is judged");
         rows.iter().filter_map(|r| r.get("id").and_then(|id| id.as_str()).map(str::to_string)).collect()
     }
 
@@ -114,10 +123,10 @@ mod channel_member_read_policy {
     }
 
     #[test]
-    fn control_a_signed_in_member_reads_the_member_rows_of_a_public_channel_and_their_own_direct_and_private_rows() {
+    fn a_signed_in_member_reads_every_member_row_of_a_public_channel_and_of_their_own_direct_and_private_ones() {
         assert_eq!(
             ids_read_by(json!({ "id": "ann", "role": "member" })),
-            vec!["public-ann", "public-bob", "direct-ann", "private-ann"]
+            vec!["public-ann", "public-bob", "direct-ann", "direct-bob", "private-ann", "private-bob"]
         );
     }
 
