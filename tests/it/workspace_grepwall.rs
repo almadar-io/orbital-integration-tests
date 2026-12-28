@@ -958,23 +958,15 @@ const WAIT_IN_PLACE_TOKENS: &[&str] = &[
     "wait_for_a_child(",
 ];
 
-/// `source` without its test code, `#[cfg(all(test, ..))]` modules included.
-fn non_test(source: &str) -> String {
-    let lines: Vec<&str> = source.lines().collect();
-    let mut marked = String::with_capacity(source.len());
-    for (i, line) in lines.iter().enumerate() {
-        let t = line.trim();
-        if t == "#[cfg(test)]" || t.starts_with("#[cfg(all(test,") {
-            // a gated `mod x;` or `use` has no block; stripping from it would erase the next production block
-            if !lines.get(i + 1).is_some_and(|next| next.trim_end().ends_with(';')) {
-                marked.push_str("#[cfg(test)]\n");
-            }
-        } else {
-            marked.push_str(line);
-            marked.push('\n');
-        }
-    }
-    strip_test_blocks(&marked)
+#[test]
+fn a_test_item_is_stripped_to_its_own_end_and_a_comment_gates_nothing() {
+    let kept = |source: &str| strip_test_blocks(source).contains("fn production");
+    assert!(kept("#[cfg(test)]\nmod tests;\nfn production() {}"));
+    assert!(kept("#[cfg(all(test, unix))]\nuse a::{b, c};\nfn production() {}"));
+    assert!(kept("struct S {\n    #[cfg(test)]\n    probe: u8,\n}\nfn production() {}"));
+    assert!(kept("// under #[cfg(test)] only\nfn production() {}"));
+    assert!(!kept("#[cfg(all(test, feature = \"std\"))]\nmod t {\n    fn production() {}\n}"));
+    assert!(!kept("#[cfg(test)]\n#[allow(unused)]\nfn production(a: [u8; 4]) {}"), "control: the gated item itself is gone");
 }
 
 /// The runtime's in-crate test tree: test code only while `lib.rs` declares it under `#[cfg(test)]`.
@@ -1005,7 +997,7 @@ fn the_step_tests_the_walls_skip_are_compiled_for_tests_only() {
 }
 
 fn waits_in_place(rel: &str, source: &str) -> Vec<String> {
-    let src = non_test(source);
+    let src = strip_test_blocks(source);
     let mut counts: Vec<(&str, usize)> = Vec::new();
     for line in src.lines() {
         let t = line.trim();
@@ -1234,7 +1226,6 @@ const SWALLOWED_SERIALIZE: &[&str] = &[
     "orbital-core/crates/runtime/src/effects/response.rs: x1",
     "orbital-core/crates/runtime/src/host/agent_ports.rs: x1",
     "orbital-core/crates/runtime/src/host/kv_host.rs: x1",
-    "orbital-core/crates/runtime/src/kernel/dispatch_run/entry.rs: x1",
     "orbital-core/crates/runtime/src/kernel/dispatch_trace.rs: x2",
     "orbital-core/crates/runtime/src/kernel/kernel_introspect.rs: x1",
     "orbital-core/crates/runtime/src/kernel/mounted_tree.rs: x1",
@@ -1726,7 +1717,7 @@ fn direct_deserialize(rel: &str, source: &str) -> Option<String> {
     if is_test_file(rel) || rel.ends_with("/json_value.rs") {
         return None;
     }
-    let src = non_test(source);
+    let src = strip_test_blocks(source);
     let n: usize = code_lines(&src)
         .map(|line| ["str", "slice", "value"].iter().map(|k| count(line, &format!("serde_json::from_{k}"))).sum::<usize>())
         .sum();
@@ -1812,7 +1803,7 @@ fn second_schedulers(rel: &str, source: &str) -> Vec<String> {
     if rel.contains("/runtime/src/kernel/scheduler/") || rel.contains("/runtime/src/host/os_host/") || is_test_file(rel) {
         return Vec::new();
     }
-    let src = non_test(source);
+    let src = strip_test_blocks(source);
     SECOND_SCHEDULER_TOKENS
         .iter()
         .filter_map(|token| {
@@ -1861,7 +1852,7 @@ const SHELL_RUNTIME_SRC: &str = "orbital-shell-rust/runtime/src";
 fn banned_in(dirs: &[&str], banned: impl Fn(&str, &str) -> bool) -> Vec<String> {
     sources_under(dirs)
         .into_iter()
-        .filter(|(rel, text)| code_lines(&non_test(text)).any(|line| banned(rel, line)))
+        .filter(|(rel, text)| code_lines(&strip_test_blocks(text)).any(|line| banned(rel, line)))
         .map(|(rel, _)| rel)
         .collect()
 }
@@ -2116,7 +2107,7 @@ fn no_deleted_mechanism_returns() {
     let found: Vec<String> = sources_under(&[RUNTIME_SRC, SHELL_RUNTIME_SRC])
         .iter()
         .flat_map(|(rel, text)| {
-            code_lines(&non_test(text))
+            code_lines(&strip_test_blocks(text))
                 .filter_map(|line| deleted_mechanism(rel, line).map(|name| format!("{rel}: {name}")))
                 .collect::<Vec<_>>()
         })
@@ -2272,12 +2263,12 @@ fn crate_file(rel: &str) -> String {
 
 /// [`site_counts`] over one file's production code.
 fn file_sites(rel: &str, tokens: &[&str]) -> Vec<String> {
-    site_counts(rel, &non_test(&crate_file(rel)), tokens)
+    site_counts(rel, &strip_test_blocks(&crate_file(rel)), tokens)
 }
 
 /// [`site_counts`] over the production code under `dirs`.
 fn dir_sites(dirs: &[&str], tokens: &[&str]) -> Vec<String> {
-    sources_under(dirs).iter().flat_map(|(rel, text)| site_counts(rel, &non_test(text), tokens)).collect()
+    sources_under(dirs).iter().flat_map(|(rel, text)| site_counts(rel, &strip_test_blocks(text), tokens)).collect()
 }
 
 /// G-ORBITAL-CORE-431: the kv store has one writer; no stamp guesses at another one from mtime and length.
