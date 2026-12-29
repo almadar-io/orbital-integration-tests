@@ -102,6 +102,17 @@
             "message": "dispatch",
             "key": "mount",
             "route": "/"
+          },
+          {
+            "process": "session-trait:Count@v1",
+            "message": "call",
+            "trait": "Count",
+            "event": "INIT"
+          },
+          {
+            "process": "session:v1",
+            "message": "continue",
+            "key": "viewer:v1"
           }
         ]
       },
@@ -143,6 +154,17 @@
             "message": "dispatch",
             "key": "mount",
             "route": "/"
+          },
+          {
+            "process": "session-trait:Count@v1",
+            "message": "call",
+            "trait": "Count",
+            "event": "INIT"
+          },
+          {
+            "process": "session:v1",
+            "message": "continue",
+            "key": "viewer:v1"
           }
         ]
       }
@@ -189,6 +211,17 @@
             "message": "dispatch",
             "key": "mount",
             "route": "/"
+          },
+          {
+            "process": "session-trait:Count@v2",
+            "message": "call",
+            "trait": "Count",
+            "event": "INIT"
+          },
+          {
+            "process": "session:v2",
+            "message": "continue",
+            "key": "viewer:v2"
           }
         ]
       },
@@ -230,6 +263,17 @@
             "message": "dispatch",
             "key": "mount",
             "route": "/"
+          },
+          {
+            "process": "session-trait:Count@v2",
+            "message": "call",
+            "trait": "Count",
+            "event": "INIT"
+          },
+          {
+            "process": "session:v2",
+            "message": "continue",
+            "key": "viewer:v2"
           }
         ]
       }
@@ -280,7 +324,7 @@
         },
         "schedule": [
           {
-            "process": "session:v1",
+            "process": "session-trait:Count@v1",
             "message": "dispatch",
             "trait": "Count",
             "event": "BUMP"
@@ -328,7 +372,7 @@
             "message": "host-run"
           },
           {
-            "process": "session:v1",
+            "process": "session-trait:Count@v1",
             "message": "dispatch",
             "trait": "Count",
             "event": "BUMP"
@@ -382,7 +426,7 @@
         },
         "schedule": [
           {
-            "process": "session:v1",
+            "process": "session-trait:Count@v1",
             "message": "dispatch",
             "trait": "Count",
             "event": "BUMP"
@@ -430,7 +474,7 @@
             "message": "host-run"
           },
           {
-            "process": "session:v1",
+            "process": "session-trait:Count@v1",
             "message": "dispatch",
             "trait": "Count",
             "event": "BUMP"
@@ -484,7 +528,7 @@
         },
         "schedule": [
           {
-            "process": "session:v2",
+            "process": "session-trait:Count@v2",
             "message": "dispatch",
             "trait": "Count",
             "event": "BUMP"
@@ -532,7 +576,7 @@
             "message": "host-run"
           },
           {
-            "process": "session:v2",
+            "process": "session-trait:Count@v2",
             "message": "dispatch",
             "trait": "Count",
             "event": "BUMP"
@@ -711,7 +755,7 @@
             "message": "host-run"
           },
           {
-            "process": "session:v1",
+            "process": "session-trait:Count@v1",
             "message": "dispatch",
             "trait": "Count",
             "event": "BUMP"
@@ -765,7 +809,7 @@
         },
         "schedule": [
           {
-            "process": "session:v2",
+            "process": "session-trait:Count@v2",
             "message": "dispatch",
             "trait": "Count",
             "event": "BUMP"
@@ -813,7 +857,7 @@
             "message": "host-run"
           },
           {
-            "process": "session:v2",
+            "process": "session-trait:Count@v2",
             "message": "dispatch",
             "trait": "Count",
             "event": "BUMP"
