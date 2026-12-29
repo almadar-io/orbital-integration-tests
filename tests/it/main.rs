@@ -23,6 +23,7 @@ mod host_twins;
 mod host_ask_tables;
 mod renderer_pattern_tables;
 mod std_store_drivers;
+mod std_trace_budget;
 mod serde_json_direct_reads;
 mod effect_conformance;
 mod type_parity;
