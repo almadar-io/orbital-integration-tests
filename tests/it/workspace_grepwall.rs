@@ -1450,7 +1450,6 @@ const CONFIG_SIGIL_STRIPS: &[&str] = &[
     "orbital-compiler/src/phases/inline/orbital.rs: strip_prefix(\"@config.\") x2",
     "orbital-compiler/src/phases/inline/splice.rs: strip_prefix(\"@config.\") x1",
     "orbital-compiler/src/phases/inline/trait.rs: strip_prefix(\"@config.\") x3",
-    "orbital-compiler/src/phases/program/await_render.rs: strip_prefix(\"@config.\") x2",
     "orbital-compiler/src/phases/validation/circuit/emit_payload.rs: strip_prefix(\"@config.\") x1",
     "orbital-compiler/src/phases/validation/expressions/effect/set.rs: strip_prefix(\"@config.\") x1",
     "orbital-compiler/src/phases/validation/types/config_type.rs: strip_prefix(\"@config.\") x1",
